@@ -46,3 +46,13 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local configuration, signing secrets, and submission binaries
+.env
+.env.*
+*.jks
+*.keystore
+**/key.properties
+**/local.properties
+**/.cxx/
+/submission/

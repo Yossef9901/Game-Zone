@@ -1,6 +1,6 @@
 {
-    "name": "myanime_1",
-    "short_name": "myanime_1",
+    "name": "game_zone",
+    "short_name": "game_zone",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

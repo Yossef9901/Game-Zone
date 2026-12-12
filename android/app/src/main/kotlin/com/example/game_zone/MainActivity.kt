@@ -1,4 +1,4 @@
-package com.example.myanime_1
+package com.example.game_zone
 
 import io.flutter.embedding.android.FlutterActivity
 
