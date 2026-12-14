@@ -36,6 +36,7 @@ GoRouter createAppRouter(
       final path = state.uri.path;
       final atSplash = path == '/';
       final atLogin = path == '/login';
+
       if (!session.ready) {
         if (atSplash) return null;
         return Uri(
@@ -43,19 +44,17 @@ GoRouter createAppRouter(
           queryParameters: {'next': state.uri.toString()},
         ).toString();
       }
-      if (!session.signedIn) return atLogin ? null : '/login';
-      if (atSplash) {
-        final next = Uri.tryParse(state.uri.queryParameters['next'] ?? '');
-        if (next != null &&
-            !next.hasAuthority &&
-            !next.hasScheme &&
-            next.path.startsWith('/') &&
-            next.path != '/' &&
-            next.path != '/login') {
-          return next.toString();
-        }
+
+      if (!session.signedIn) {
+        if (atLogin) return null;
+        return '/login';
       }
-      return atSplash || atLogin ? '/home' : null;
+
+      if (atSplash) {
+        return _destinationAfterSplash(state.uri);
+      }
+      if (atLogin) return '/home';
+      return null;
     },
     errorBuilder: (_, _) =>
         const _RouteMessage('This page could not be found.'),
@@ -132,6 +131,22 @@ GoRouter createAppRouter(
   );
 }
 
+String _destinationAfterSplash(Uri splashUri) {
+  final savedLocation = splashUri.queryParameters['next'];
+  if (savedLocation == null) return '/home';
+
+  final destination = Uri.tryParse(savedLocation);
+  if (destination == null) return '/home';
+
+  // Only resume internal routes, and never send a signed-in user back to login.
+  if (destination.hasAuthority || destination.hasScheme) return '/home';
+  final path = destination.path;
+  if (!path.startsWith('/') || path == '/' || path == '/login') {
+    return '/home';
+  }
+  return destination.toString();
+}
+
 class _RouteMessage extends StatelessWidget {
   const _RouteMessage(this.message);
   final String message;
@@ -148,9 +163,13 @@ class _RouteMessage extends StatelessWidget {
             children: [
               Text(message, textAlign: TextAlign.center),
               TextButton(
-                onPressed: () => context.canPop()
-                    ? context.pop()
-                    : context.goNamed(AppRoutes.home),
+                onPressed: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.goNamed(AppRoutes.home);
+                  }
+                },
                 child: const Text('Go back'),
               ),
             ],

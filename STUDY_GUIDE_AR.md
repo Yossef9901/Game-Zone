@@ -6,9 +6,9 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 
 | الملف | الكلاسات والدوال المهمة |
 | --- | --- |
-| `lib/main.dart` | `main` بتشغّل `GameZoneApp`. الـ State بينشئ الـ router مرة واحدة. `_restore` تفتح التخزين وترجع الثيم والجلسة. `build` بيركب MultiProvider وMaterialApp.router. |
-| `lib/routes/app_router.dart` | `AppRoutes` أسماء المسارات. `createAppRouter` بتعمل redirect وStatefulShellRoute وفروع التبويبات. `_RouteMessage` تعرض طريق رجوع للروابط غير الصالحة. |
-| `lib/models/game_model.dart` | `Game.fromJson` يحوّل Map لكائن. `_text` و`_score` و`_rating` يتعاملوا مع القيم الجاية من الـ API. `toJson` يحضّر التخزين. `usd` و`ratingLabel` للتنسيق. |
+| `lib/main.dart` | `main` بتشغّل `GameZoneApp`. `initState` بتنشئ الـ router مرة واحدة. `_restore` تفتح التخزين وترجع الثيم قبل الجلسة. `build` بيركب MultiProvider وMaterialApp.router. |
+| `lib/routes/app_router.dart` | `AppRoutes` فيها أسماء المسارات. `createAppRouter` بتعمل redirect وStatefulShellRoute للتبويبات. `_destinationAfterSplash` بتراجع المسار المطلوب قبل ما تسمح بالرجوع له. `_RouteMessage` تعرض طريق رجوع للروابط غير الصالحة. |
+| `lib/models/game_model.dart` | `Game.fromJson` يحوّل Map لكائن. `_parsePrice` بتحوّل السعر وتتحقق منه. `_text` و`_score` و`_rating` بيتعاملوا مع النصوص والتقييمات. `toJson` يحضّر التخزين. `usd` و`ratingLabel` للتنسيق. |
 | `lib/services/api_service.dart` | `ApiService.fetchGames` بتعمل GET باستخدام Dio. `_messageFor` بتحوّل DioException لرسالة قابلة للعرض. `ApiException` بينقل الرسالة للـ provider. |
 | `lib/services/storage_service.dart` | `open` تفتح SharedPreferences. `sessionEmail` و`prefersDark` يرجعوا إعدادات مكتوبة صح. `signIn` و`signOut` و`saveTheme` يعدلوا المفاتيح. `readGames` و`saveGames` يحولوا القوائم من وإلى JSON. |
 | `lib/providers/games_provider.dart` | `visibleGames` تطلع نسخة مفلترة وترتبها. `search` و`changeSort` يحدثوا الفلاتر. `loadOnce` لبدء الصفحة أول مرة. `refresh` و`_load` للتحميل وإعادة المحاولة. |
@@ -36,7 +36,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 3. واجهة `MaterialApp.router` مبنية بإعدادات راوتر بدل `home:`. الـ StatefulShellRoute بيدير تبويب Home وFavorites وCart وProfile. `goBranch` يحافظ على حالة التبويبات. `pushNamed` يفتح تفاصيل اللعبة و`pop` يرجع لنفس التبويب.
 4. `HomeScreen.initState` تجهز Controller وتحدد callback بعد أول frame. أول طلب بيطلع من `GamesProvider.loadOnce` ثم `ApiService.fetchGames`. استدعاء الشبكة جوه build يعمل طلبات متكررة، عشان كده حطيناه في مرحلة البداية دي.
 5. Dio بيبعت HTTP GET للـ CheapShark API بمعاملات Steam والصفحة الأولى. هو بيفك JSON، والموديل يحوّل الأسعار لو جاية كنص. `Game.fromJson` بيرفض سعر غير صالح ويقبل الحقول الاختيارية حتى لو ناقصة. `toJson` تحفظ نفس شكل البيانات في المفضلة والسلة.
-6. `GamesProvider` يبدأ Loading وينبّه الشاشة. بعد `await` بيعرض البيانات أو رسالة من `DioException`. Retry والسحب للتحديث بيرجعوا لنفس الدالة. الطلب النشط هو Future مشترك. البحث والترتيب محليين وبيفضلوا موجودين بعد refresh.
+6. `refresh` بتسجّل Future قبل ما `_load` تبدأ وتنبّه الشاشة. لو حصل Retry أو سحب للتحديث والطلب لسه شغال، الاتنين بيستنّوا نفس Future. البحث بيلمّ الألعاب المطابقة في قائمة جديدة، والترتيب بيتعمل على النسخة دي عشان Featured يفضل بترتيب الـ API.
 7. فتح الكارت يبعت Game في `extra` مع ID في المسار. الراوتر يتحقق إنهم متطابقين. لما اللعبة مش موجودة في المسار، تظهر رسالة ترجعك للمتجر. صفحة التفاصيل بتستخدم نفس Providers عشان التغيير يبان في Home وFavorites والعداد.
 8. السلة والمفضلة بتستخدم Map بمفتاح Game ID. تخزينهم عبارة عن List من نصوص JSON. عند Logout بنشيل مفتاح الجلسة لوحده. `ThemeProvider` بيحفظ boolean منفصل؛ `themeMode` يحدد مجموعة ألوان ورسومات Material 3 لكل الشاشات.
 
@@ -140,11 +140,11 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 
 1. **غيّر طول كلمة السر لـ 8.** في validator حقل Password في `login_screen.dart` غيّر شرط `length < 6` والرسالة. غيّر بيانات الاختبار لو كانت بتتوقع النص القديم.
 2. **ابدأ بأقل سعر.** خَلّي القيمة الابتدائية لـ `sort` في `GamesProvider` هي `GameSort.lowestPrice`. الـ PopupMenu هتعرض الاختيار الحالي تلقائيًا.
-3. **اعمل ترتيب بالاسم.** ضيف `title` للـ enum وcase ترتب بــ `a.title.toLowerCase().compareTo(b.title.toLowerCase())`. ضيف اختيار للـ PopupMenu والـ switch في Home.
+3. **اعمل ترتيب بالاسم.** ضيف `byTitle('Name')` في `GameSort`، وضيف case في `visibleGames` ترتب بــ `a.title.toLowerCase().compareTo(b.title.toLowerCase())`. الـ PopupMenu بتقرأ `GameSort.values` فالاختيار هيظهر تلقائي.
 4. **أضف زر مسح البحث.** ضيف suffixIcon في InputDecoration ينفّذ `_search.clear(); context.read<GamesProvider>().search('');`. مسح Controller بالكود محتاج تحديث Provider بنفسك.
 5. **اختبر عدم التكرار.** في `shopping_providers_test.dart` ابعت كائنين بنفس ID وأرقام صفقات مختلفة. استخدم `expect(cart.count, 1)` قبل إضافة لعبة تانية.
 6. **اختبر رسالة السيرفر.** في network test استخدم `DioExceptionType.badResponse` مع `statusCode: 500`. توقّع `ApiException` ورسالة فيها `temporarily`.
-7. **زوّد نسبة التوفير في السلة.** استخدم `cart.games.fold<double>(0, (sum, game) => sum + game.normalPrice - game.salePrice)` واعرض النتيجة باستخدام `Game.usd`.
+7. **اعرض مبلغ التوفير في السلة.** ابدأ بـ `var savings = 0.0;` واعمل loop على `cart.games`. في كل لفة زوّد `game.normalPrice - game.salePrice` على `savings`، واعرض الناتج بـ `Game.usd(savings)`.
 8. **اعرض عداد مفضلة.** داخل مكان العنوان في MainScreen استخدم `Consumer<FavoritesProvider>` وخلي النص يعرض `favorites.games.length` للتاب المناسب.
 9. **جرّب الضيف بعد الخروج.** ادخل كضيف، احفظ لعبة، اعمل Log out، ادخل تاني. الاختبار البرمجي يفتح `Preferences` بعد `signOut` ويقارن قائمة favorites قبل وبعد.
 10. **اختبر ثبات الثيم بعد إعادة التشغيل.** اختار Light ثم اقفل وافتح التطبيق. في unit test نادِ `await themes.setDark(false)` وبعدين اعمل `ThemeProvider()..restore(storage)` وتوقّع `ThemeMode.light`.
@@ -157,7 +157,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/main.dart`
 
 <details>
-<summary>افتح شرح 79 سطر</summary>
+<summary>افتح شرح 87 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -190,56 +190,64 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 27 | <code>class _GameZoneAppState extends State&lt;GameZoneApp&gt; {</code> | بداية تعريف _GameZoneAppState، الحالة اللي بتفضل موجودة طول ما الشاشة مركبة. |
 | 28 | <code>final _session = SessionProvider();</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
 | 29 | <code>final _theme = ThemeProvider();</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 30 | <code>late final GoRouter _router = createAppRouter(</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 31 | <code>_session,</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
-| 32 | <code>onRestore: _restore,</code> | بيربط شاشة Splash بتهيئة التخزين والجلسة والثيم. |
-| 33 | <code>initialLocation: widget.initialLocation ?? '/',</code> | بيحدد نقطة الدخول للـ router قبل فحص الجلسة. |
-| 34 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 35 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 36 | <code>Future&lt;void&gt; _restore() async {</code> | بيفتح التخزين المحلي قبل الانتقال لشاشة تانية. |
-| 37 | <code>final storage = await StorageService.open();</code> | بيفتح التخزين المحلي قبل الانتقال لشاشة تانية. |
-| 38 | <code>if (!mounted) return;</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
-| 39 | <code>_theme.restore(storage);</code> | بيستدعي _theme.restore بالوسائط اللي بعده. |
-| 40 | <code>await Future&lt;void&gt;.delayed(const Duration(milliseconds: 650));</code> | بيسيب شاشة Splash ظاهرة وقت قصير قبل استعادة الجلسة. |
-| 41 | <code>if (mounted) _session.restore(storage);</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
-| 42 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 43 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 44 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 45 | <code>void dispose() {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 46 | <code>_router.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
-| 47 | <code>_theme.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
-| 48 | <code>_session.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
-| 49 | <code>super.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
+| 30 | <code>late final GoRouter _router;</code> | بنعرف متغير للراوتر يتعيّن مرة واحدة وقت تهيئة الـ State. |
+| 31 |  | سطر فاضي للتنظيم. |
+| 32 | <code>@override</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 33 | <code>void initState() {</code> | بنجهز الراوتر مرة واحدة لما الـ State تتعمل. |
+| 34 | <code>super.initState();</code> | بنجهز الراوتر مرة واحدة لما الـ State تتعمل. |
+| 35 | <code>_router = createAppRouter(</code> | بنربط الراوتر بالجلسة، ودالة الاسترجاع، والمسار الأول. |
+| 36 | <code>_session,</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
+| 37 | <code>onRestore: _restore,</code> | بيربط شاشة Splash بتهيئة التخزين والجلسة والثيم. |
+| 38 | <code>initialLocation: widget.initialLocation ?? '/',</code> | بيحدد نقطة الدخول للـ router قبل فحص الجلسة. |
+| 39 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 40 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 41 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 42 | <code>Future&lt;void&gt; _restore() async {</code> | بيفتح التخزين المحلي قبل الانتقال لشاشة تانية. |
+| 43 | <code>final storage = await StorageService.open();</code> | بيفتح التخزين المحلي قبل الانتقال لشاشة تانية. |
+| 44 | <code>if (!mounted) return;</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
+| 45 |  | سطر فاضي للتنظيم. |
+| 46 | <code>// Restore the theme before the session sends the router past the splash screen.</code> | بيوضح ليه لازم الثيم يتجهز قبل ما الراوتر يفتح شاشة بعد Splash. |
+| 47 | <code>_theme.restore(storage);</code> | بيستدعي _theme.restore بالوسائط اللي بعده. |
+| 48 | <code>await Future&lt;void&gt;.delayed(const Duration(milliseconds: 650));</code> | بيسيب شاشة Splash ظاهرة وقت قصير قبل استعادة الجلسة. |
+| 49 | <code>if (mounted) _session.restore(storage);</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
 | 50 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 51 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
 | 52 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 53 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 54 | <code>return MultiProvider(</code> | بيعرض كل الـ Providers للشاشات اللي تحتها. |
-| 55 | <code>providers: [</code> | بيحدد قيمة الوسيط المسمّى providers للعنصر المفتوح. |
-| 56 | <code>ChangeNotifierProvider.value(value: _session),</code> | بيشارك Provider موجود وملكيته عند صاحب الجذر. |
-| 57 | <code>ChangeNotifierProvider.value(value: _theme),</code> | بيشارك Provider موجود وملكيته عند صاحب الجذر. |
-| 58 | <code>// These stores are created lazily, after the router has restored the session.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 59 | <code>ChangeNotifierProvider(create: (_) =&gt; CartProvider(_session.storage)),</code> | بيعمل Provider تحت MultiProvider لما أول مستهلك يطلبه. |
-| 60 | <code>ChangeNotifierProvider(</code> | بيعمل Provider تحت MultiProvider لما أول مستهلك يطلبه. |
-| 61 | <code>create: (_) =&gt; FavoritesProvider(_session.storage),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 62 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 63 | <code>ChangeNotifierProvider(</code> | بيعمل Provider تحت MultiProvider لما أول مستهلك يطلبه. |
-| 64 | <code>create: (_) =&gt; GamesProvider(widget.api ?? ApiService()),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 65 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 66 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 67 | <code>child: Consumer&lt;ThemeProvider&gt;(</code> | بيرسم الجزء اللي يعتمد على Provider ويعيد بناءه مع تغيّر القيمة. |
-| 68 | <code>builder: (context, theme, child) =&gt; MaterialApp.router(</code> | بيربط Material 3 بمسارات go_router بدل اختيار صفحة ثابتة. |
-| 69 | <code>title: 'GameZone – Gaming Store',</code> | بيضبط خاصية title للعنصر الحالي. |
-| 70 | <code>debugShowCheckedModeBanner: false,</code> | بيحدد قيمة الوسيط المسمّى debugShowCheckedModeBanner للعنصر المفتوح. |
-| 71 | <code>theme: AppTheme.light,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 72 | <code>darkTheme: AppTheme.dark,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 73 | <code>themeMode: theme.mode,</code> | بيختار Light أو Dark على مستوى التطبيق. |
-| 74 | <code>routerConfig: _router,</code> | بيربط Material 3 بمسارات go_router بدل اختيار صفحة ثابتة. |
-| 75 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 76 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 77 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 78 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 79 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 53 | <code>void dispose() {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 54 | <code>_router.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
+| 55 | <code>_theme.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
+| 56 | <code>_session.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
+| 57 | <code>super.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
+| 58 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 59 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 60 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 61 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 62 | <code>return MultiProvider(</code> | بيعرض كل الـ Providers للشاشات اللي تحتها. |
+| 63 | <code>providers: [</code> | بيحدد قيمة الوسيط المسمّى providers للعنصر المفتوح. |
+| 64 | <code>ChangeNotifierProvider.value(value: _session),</code> | بيشارك Provider موجود وملكيته عند صاحب الجذر. |
+| 65 | <code>ChangeNotifierProvider.value(value: _theme),</code> | بيشارك Provider موجود وملكيته عند صاحب الجذر. |
+| 66 | <code>// These stores are created lazily, after the router has restored the session.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
+| 67 | <code>ChangeNotifierProvider(create: (_) =&gt; CartProvider(_session.storage)),</code> | بيعمل Provider تحت MultiProvider لما أول مستهلك يطلبه. |
+| 68 | <code>ChangeNotifierProvider(</code> | بيعمل Provider تحت MultiProvider لما أول مستهلك يطلبه. |
+| 69 | <code>create: (_) =&gt; FavoritesProvider(_session.storage),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 70 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 71 | <code>ChangeNotifierProvider(</code> | بيعمل Provider تحت MultiProvider لما أول مستهلك يطلبه. |
+| 72 | <code>create: (_) =&gt; GamesProvider(widget.api ?? ApiService()),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 73 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 74 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 75 | <code>child: Consumer&lt;ThemeProvider&gt;(</code> | بيرسم الجزء اللي يعتمد على Provider ويعيد بناءه مع تغيّر القيمة. |
+| 76 | <code>builder: (context, theme, child) =&gt; MaterialApp.router(</code> | بيربط Material 3 بمسارات go_router بدل اختيار صفحة ثابتة. |
+| 77 | <code>title: 'GameZone – Gaming Store',</code> | بيضبط خاصية title للعنصر الحالي. |
+| 78 | <code>debugShowCheckedModeBanner: false,</code> | بيحدد قيمة الوسيط المسمّى debugShowCheckedModeBanner للعنصر المفتوح. |
+| 79 | <code>theme: AppTheme.light,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 80 | <code>darkTheme: AppTheme.dark,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 81 | <code>themeMode: theme.mode,</code> | بيختار Light أو Dark على مستوى التطبيق. |
+| 82 | <code>routerConfig: _router,</code> | بيربط Material 3 بمسارات go_router بدل اختيار صفحة ثابتة. |
+| 83 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 84 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 85 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 86 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 87 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -247,7 +255,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/models/game_model.dart`
 
 <details>
-<summary>افتح شرح 107 سطر</summary>
+<summary>افتح شرح 113 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -280,84 +288,90 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 27 | <code>final id = _text(json['gameID']);</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
 | 28 | <code>final dealId = _text(json['dealID']);</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
 | 29 | <code>final title = _text(json['title']);</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 30 | <code>final sale = double.tryParse('${json['salePrice']}');</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 31 | <code>final normal = double.tryParse('${json['normalPrice']}');</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 32 | <code>if (id == null &#124;&#124;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 33 | <code>dealId == null &#124;&#124;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 34 | <code>title == null &#124;&#124;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 35 | <code>sale == null &#124;&#124;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 36 | <code>normal == null &#124;&#124;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 37 | <code>!sale.isFinite &#124;&#124;</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 38 | <code>!normal.isFinite &#124;&#124;</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 39 | <code>sale &lt; 0 &#124;&#124;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 40 | <code>normal &lt; 0) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 41 | <code>throw const FormatException('Missing or invalid game deal fields');</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 42 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 43 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 44 | <code>final savings = double.tryParse('${json['savings']}');</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 45 | <code>final steamReviews = _score(json['steamRatingCount']);</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 46 | <code>return Game(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 47 | <code>id: id,</code> | بيحدد قيمة الوسيط المسمّى id للعنصر المفتوح. |
-| 48 | <code>dealId: dealId,</code> | بيحدد قيمة الوسيط المسمّى dealId للعنصر المفتوح. |
-| 49 | <code>title: title,</code> | بيضبط خاصية title للعنصر الحالي. |
-| 50 | <code>thumbnail: _text(json['thumb']),</code> | بيحدد قيمة الوسيط المسمّى thumbnail للعنصر المفتوح. |
-| 51 | <code>salePrice: sale,</code> | بيحدد قيمة الوسيط المسمّى salePrice للعنصر المفتوح. |
-| 52 | <code>normalPrice: normal,</code> | بيحدد قيمة الوسيط المسمّى normalPrice للعنصر المفتوح. |
-| 53 | <code>discount: savings != null &amp;&amp; savings.isFinite</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 54 | <code>? savings.clamp(0, 100).toDouble()</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 55 | <code>: normal &gt; sale</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 56 | <code>? (normal - sale) / normal * 100</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 57 | <code>: 0,</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 58 | <code>steamRating: steamReviews == 0</code> | بيحدد قيمة الوسيط المسمّى steamRating للعنصر المفتوح. |
+| 30 | <code>if (id == null &#124;&#124; dealId == null &#124;&#124; title == null) {</code> | بيتأكد إن معرف اللعبة ومعرف العرض والعنوان موجودين قبل ما يكمل. |
+| 31 | <code>throw const FormatException('Missing or invalid game deal fields');</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 32 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 33 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 34 | <code>final sale = _parsePrice(json['salePrice']);</code> | بيحوّل سعر من السجل لرقم صالح. |
+| 35 | <code>final normal = _parsePrice(json['normalPrice']);</code> | بيحوّل سعر من السجل لرقم صالح. |
+| 36 |  | سطر فاضي للتنظيم. |
+| 37 | <code>final savings = double.tryParse('${json['savings']}');</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
+| 38 | <code>double discount = 0;</code> | بيبدأ الخصم بصفر لو مفيش نسبة ولا فرق بين السعرين. |
+| 39 | <code>if (savings != null &amp;&amp; savings.isFinite) {</code> | بيستخدم النسبة اللي رجعت من الـ API لو هي رقم صالح. |
+| 40 | <code>discount = savings.clamp(0, 100).toDouble();</code> | بيخلي النسبة بين صفر ومية. |
+| 41 | <code>} else if (normal &gt; sale) {</code> | لو سعر البيع أقل من السعر العادي، نقدر نحسب نسبة الخصم. |
+| 42 | <code>discount = (normal - sale) / normal * 100;</code> | بيقسم الفرق على السعر الأصلي ويضربه في مية. |
+| 43 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 44 |  | سطر فاضي للتنظيم. |
+| 45 | <code>// Saved deals omit the count. Hide the rating only when the count is zero.</code> | بيوضح إن السجل المحفوظ ممكن يكون فيه تقييم حتى من غير عدد المراجعات. |
+| 46 | <code>final hasNoSteamReviews = _score(json['steamRatingCount']) == 0;</code> | لو عدد المراجعات صفر، التقييم ونصه يفضلوا null. |
+| 47 | <code>return Game(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 48 | <code>id: id,</code> | بيحدد قيمة الوسيط المسمّى id للعنصر المفتوح. |
+| 49 | <code>dealId: dealId,</code> | بيحدد قيمة الوسيط المسمّى dealId للعنصر المفتوح. |
+| 50 | <code>title: title,</code> | بيضبط خاصية title للعنصر الحالي. |
+| 51 | <code>thumbnail: _text(json['thumb']),</code> | بيحدد قيمة الوسيط المسمّى thumbnail للعنصر المفتوح. |
+| 52 | <code>salePrice: sale,</code> | بيحدد قيمة الوسيط المسمّى salePrice للعنصر المفتوح. |
+| 53 | <code>normalPrice: normal,</code> | بيحدد قيمة الوسيط المسمّى normalPrice للعنصر المفتوح. |
+| 54 | <code>discount: discount,</code> | بيحط النسبة اللي حسبناها في كائن اللعبة. |
+| 55 | <code>steamRating: hasNoSteamReviews</code> | لو عدد المراجعات صفر، التقييم ونصه يفضلوا null. |
+| 56 | <code>? null</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 57 | <code>: _rating(json['steamRatingPercent']),</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 58 | <code>steamRatingText: hasNoSteamReviews</code> | لو عدد المراجعات صفر، التقييم ونصه يفضلوا null. |
 | 59 | <code>? null</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 60 | <code>: _rating(json['steamRatingPercent']),</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 61 | <code>steamRatingText: steamReviews == 0</code> | بيحدد قيمة الوسيط المسمّى steamRatingText للعنصر المفتوح. |
-| 62 | <code>? null</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 63 | <code>: _text(json['steamRatingText']),</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 64 | <code>metacriticScore: _rating(json['metacriticScore'], zeroIsMissing: true),</code> | بيحدد قيمة الوسيط المسمّى metacriticScore للعنصر المفتوح. |
-| 65 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 66 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 67 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 68 | <code>static String? _text(Object? value) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 69 | <code>final text = value?.toString().trim();</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 70 | <code>return text == null &#124;&#124; text.isEmpty ? null : text;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 60 | <code>: _text(json['steamRatingText']),</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 61 | <code>metacriticScore: _rating(json['metacriticScore'], zeroIsMissing: true),</code> | بيحدد قيمة الوسيط المسمّى metacriticScore للعنصر المفتوح. |
+| 62 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 63 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 64 |  | سطر فاضي للتنظيم. |
+| 65 | <code>static double _parsePrice(Object? value) {</code> | دالة واحدة بنستخدمها لتحويل سعر البيع والسعر الأصلي. |
+| 66 | <code>final price = double.tryParse('$value');</code> | بيحوّل القيمة لنص ويحاول يقراها كرقم عشري. |
+| 67 | <code>if (price == null &#124;&#124; !price.isFinite &#124;&#124; price &lt; 0) {</code> | بيرفض السعر الناقص أو السالب أو غير المحدود. |
+| 68 | <code>throw const FormatException('Missing or invalid game deal fields');</code> | بيبعت خطأ للجزء المسئول عن التعامل مع العملية. |
+| 69 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 70 | <code>return price;</code> | بيرجع السعر بعد ما يتأكد إنه صالح. |
 | 71 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 72 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 73 | <code>static int? _score(Object? value) =&gt; int.tryParse('$value');</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 74 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 75 | <code>static int? _rating(Object? value, {bool zeroIsMissing = false}) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 76 | <code>final score = _score(value);</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 77 | <code>if (score == null &#124;&#124; score &lt; (zeroIsMissing ? 1 : 0) &#124;&#124; score &gt; 100) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 78 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 79 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 80 | <code>return score;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 81 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 82 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 83 | <code>// Use the same keys for stored deals so restoring them can reuse fromJson.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 84 | <code>Map&lt;String, dynamic&gt; toJson() =&gt; {</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 85 | <code>'gameID': id,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 86 | <code>'dealID': dealId,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 87 | <code>'title': title,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 88 | <code>'thumb': thumbnail,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 89 | <code>'salePrice': salePrice,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 90 | <code>'normalPrice': normalPrice,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 91 | <code>'savings': discount,</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 92 | <code>'steamRatingPercent': steamRating,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 93 | <code>'steamRatingText': steamRatingText,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 94 | <code>'metacriticScore': metacriticScore,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 95 | <code>};</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 96 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 97 | <code>String get saleLabel =&gt; usd(salePrice);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 98 | <code>String get normalLabel =&gt; usd(normalPrice);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 99 | <code>String get discountLabel =&gt; '-${discount.round()}%';</code> | بيجهز قيمة رقمية زي تجميع مبلغ بالسنت أو تنسيقه. |
-| 100 | <code>String? get ratingLabel {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 101 | <code>if (steamRating != null) return 'Steam $steamRating%';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 102 | <code>if (metacriticScore != null) return 'Metacritic $metacriticScore/100';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 103 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 104 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 105 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 106 | <code>static String usd(double amount) =&gt; '\$${amount.toStringAsFixed(2)}';</code> | بيجهز قيمة رقمية زي تجميع مبلغ بالسنت أو تنسيقه. |
-| 107 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 73 | <code>static String? _text(Object? value) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 74 | <code>final text = value?.toString().trim();</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 75 | <code>return text == null &#124;&#124; text.isEmpty ? null : text;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 76 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 77 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 78 | <code>static int? _score(Object? value) =&gt; int.tryParse('$value');</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
+| 79 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 80 | <code>static int? _rating(Object? value, {bool zeroIsMissing = false}) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 81 | <code>final score = _score(value);</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 82 | <code>if (score == null &#124;&#124; score &lt; 0 &#124;&#124; score &gt; 100) {</code> | بيستبعد تقييم ناقص أو برّه نطاق صفر لمية. |
+| 83 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 84 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 85 | <code>if (zeroIsMissing &amp;&amp; score == 0) return null;</code> | بيتعامل مع الصفر كقيمة ناقصة في Metacritic لما الاختيار ده يكون مفعّل. |
+| 86 | <code>return score;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 87 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 88 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 89 | <code>// Use the same keys for stored deals so restoring them can reuse fromJson.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
+| 90 | <code>Map&lt;String, dynamic&gt; toJson() =&gt; {</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 91 | <code>'gameID': id,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 92 | <code>'dealID': dealId,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 93 | <code>'title': title,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 94 | <code>'thumb': thumbnail,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 95 | <code>'salePrice': salePrice,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 96 | <code>'normalPrice': normalPrice,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 97 | <code>'savings': discount,</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
+| 98 | <code>'steamRatingPercent': steamRating,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 99 | <code>'steamRatingText': steamRatingText,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 100 | <code>'metacriticScore': metacriticScore,</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 101 | <code>};</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 102 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 103 | <code>String get saleLabel =&gt; usd(salePrice);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 104 | <code>String get normalLabel =&gt; usd(normalPrice);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 105 | <code>String get discountLabel =&gt; '-${discount.round()}%';</code> | بيجهز قيمة رقمية زي تجميع مبلغ بالسنت أو تنسيقه. |
+| 106 | <code>String? get ratingLabel {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 107 | <code>if (steamRating != null) return 'Steam $steamRating%';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 108 | <code>if (metacriticScore != null) return 'Metacritic $metacriticScore/100';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 109 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 110 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 111 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 112 | <code>static String usd(double amount) =&gt; '\$${amount.toStringAsFixed(2)}';</code> | بيجهز قيمة رقمية زي تجميع مبلغ بالسنت أو تنسيقه. |
+| 113 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -365,7 +379,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/providers/cart_provider.dart`
 
 <details>
-<summary>افتح شرح 45 سطر</summary>
+<summary>افتح شرح 49 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -386,34 +400,38 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 15 | <code>bool contains(String gameId) =&gt; _games.containsKey(gameId);</code> | بيستخدم game ID كمفتاح للإضافة أو الإزالة ومنع التكرار. |
 | 16 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
 | 17 | <code>// Add prices in cents to avoid rounding each step of a dollar total.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 18 | <code>double get total =&gt;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 19 | <code>_games.values.fold&lt;int&gt;(</code> | بيجهز قيمة رقمية زي تجميع مبلغ بالسنت أو تنسيقه. |
-| 20 | <code>0,</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
-| 21 | <code>(cents, game) =&gt; cents + (game.salePrice * 100).round(),</code> | بيجهز قيمة رقمية زي تجميع مبلغ بالسنت أو تنسيقه. |
-| 22 | <code>) /</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 23 | <code>100;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 24 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 25 | <code>Future&lt;void&gt; add(Game game) async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 26 | <code>if (contains(game.id)) return;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 27 | <code>_games[game.id] = game;</code> | بيستخدم game ID كمفتاح للإضافة أو الإزالة ومنع التكرار. |
-| 28 | <code>await _save();</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 29 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 30 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 31 | <code>Future&lt;void&gt; remove(String gameId) async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 32 | <code>if (_games.remove(gameId) != null) await _save();</code> | بيستخدم game ID كمفتاح للإضافة أو الإزالة ومنع التكرار. |
-| 33 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 34 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 35 | <code>Future&lt;void&gt; clear() async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 36 | <code>await _storage.saveGames('cart', []);</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 37 | <code>_games.clear();</code> | بيستخدم game ID كمفتاح للإضافة أو الإزالة ومنع التكرار. |
-| 38 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
-| 39 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 40 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 41 | <code>Future&lt;void&gt; _save() async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 18 | <code>double get total {</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 19 | <code>var totalCents = 0;</code> | بنبدأ إجمالي السلة بصفر سنت. |
+| 20 | <code>for (final game in _games.values) {</code> | بنعدي على كل لعبة موجودة في السلة. |
+| 21 | <code>totalCents += (game.salePrice * 100).round();</code> | بنحوّل سعر اللعبة لسنتات صحيحة ونضيفها للإجمالي. |
+| 22 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 23 | <code>return totalCents / 100;</code> | بنحوّل الإجمالي للدولار وقت عرضه. |
+| 24 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 25 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 26 | <code>Future&lt;void&gt; add(Game game) async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 27 | <code>if (contains(game.id)) return;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 28 | <code>_games[game.id] = game;</code> | بيستخدم game ID كمفتاح للإضافة أو الإزالة ومنع التكرار. |
+| 29 | <code>await _notifyAndSave();</code> | بعد إضافة أو إزالة لعبة، بنبلّغ الواجهة وبنحفظ حالة السلة. |
+| 30 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 31 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 32 | <code>Future&lt;void&gt; remove(String gameId) async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 33 | <code>if (_games.remove(gameId) != null) {</code> | لو الـ ID موجود، بنشيل اللعبة ونحفظ التغيير. |
+| 34 | <code>await _notifyAndSave();</code> | بعد إضافة أو إزالة لعبة، بنبلّغ الواجهة وبنحفظ حالة السلة. |
+| 35 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 36 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 37 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 38 | <code>Future&lt;void&gt; clear() async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 39 | <code>// Keep the cart visible if saving the completed checkout fails.</code> | بيوضح إن عناصر السلة هتفضل لو عملية حفظ الـ Checkout فشلت. |
+| 40 | <code>await _storage.saveGames('cart', []);</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 41 | <code>_games.clear();</code> | بيستخدم game ID كمفتاح للإضافة أو الإزالة ومنع التكرار. |
 | 42 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
-| 43 | <code>await _storage.saveGames('cart', games);</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 44 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 45 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 43 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 44 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 45 | <code>Future&lt;void&gt; _notifyAndSave() async {</code> | بعد إضافة أو إزالة لعبة، بنبلّغ الواجهة وبنحفظ حالة السلة. |
+| 46 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
+| 47 | <code>await _storage.saveGames('cart', games);</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 48 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 49 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -461,7 +479,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/providers/games_provider.dart`
 
 <details>
-<summary>افتح شرح 72 سطر</summary>
+<summary>افتح شرح 96 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -470,73 +488,97 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 3 | <code>import '../models/game_model.dart';</code> | استيراد الأنواع والدوال من ملف game_model.dart. |
 | 4 | <code>import '../services/api_service.dart';</code> | استيراد الأنواع والدوال من ملف api_service.dart. |
 | 5 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 6 | <code>enum GameSort { featured, lowestPrice, biggestDiscount }</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 7 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 8 | <code>class GamesProvider extends ChangeNotifier {</code> | بداية تعريف GamesProvider، Provider يقدر يبلّغ المستمعين. |
-| 9 | <code>GamesProvider(this._api);</code> | بيستدعي GamesProvider بالوسائط اللي بعده. |
-| 10 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 11 | <code>final ApiService _api;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 12 | <code>List&lt;Game&gt; _games = [];</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 13 | <code>bool isLoading = false;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 14 | <code>String? error;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 15 | <code>String _query = '';</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 16 | <code>GameSort sort = GameSort.featured;</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 17 | <code>Future&lt;void&gt;? _request;</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 18 | <code>bool _started = false;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 19 | <code>String get query =&gt; _query;</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 20 | <code>bool get hasStarted =&gt; _started;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 21 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 22 | <code>List&lt;Game&gt; get visibleGames {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 23 | <code>final games = _games</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 24 | <code>.where((game) =&gt; game.title.toLowerCase().contains(_query))</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 25 | <code>.toList();</code> | بيستدعي .toList بالوسائط اللي بعده. |
-| 26 | <code>switch (sort) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 27 | <code>case GameSort.featured:</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 28 | <code>break;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 29 | <code>case GameSort.lowestPrice:</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 30 | <code>games.sort((a, b) =&gt; a.salePrice.compareTo(b.salePrice));</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 31 | <code>case GameSort.biggestDiscount:</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 32 | <code>games.sort((a, b) =&gt; b.discount.compareTo(a.discount));</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 33 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 34 | <code>return games;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 35 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 36 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 37 | <code>bool get hasGames =&gt; _games.isNotEmpty;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 38 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 39 | <code>void search(String value) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 40 | <code>_query = value.trim().toLowerCase();</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 41 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
-| 42 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 43 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 44 | <code>void changeSort(GameSort value) {</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 45 | <code>sort = value;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 46 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
-| 47 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 48 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 49 | <code>Future&lt;void&gt; loadOnce() =&gt; _started ? Future&lt;void&gt;.value() : refresh();</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 50 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 51 | <code>Future&lt;void&gt; refresh() =&gt;</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 52 | <code>_request ??= Future&lt;void&gt;.microtask(_load)</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 53 | <code>.whenComplete(() =&gt; _request = null);</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 54 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 55 | <code>Future&lt;void&gt; _load() async {</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 56 | <code>_started = true;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 57 | <code>isLoading = true;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 58 | <code>error = null;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 6 | <code>enum GameSort {</code> | كل اختيار ترتيب له اسم ونص عرض واحد بنستخدمه في القائمة. |
+| 7 | <code>featured('Featured'),</code> | الخيار الأول يعرض العروض بترتيب الـ API. |
+| 8 | <code>lowestPrice('Lowest price'),</code> | الخيار ده يبدأ بأقل سعر بيع. |
+| 9 | <code>biggestDiscount('Biggest discount');</code> | الخيار ده يبدأ بأكبر نسبة خصم. |
+| 10 |  | سطر فاضي للتنظيم. |
+| 11 | <code>const GameSort(this.label);</code> | الـ constructor بيحفظ النص المرتبط بكل اختيار. |
+| 12 |  | سطر فاضي للتنظيم. |
+| 13 | <code>final String label;</code> | ده النص اللي بيتعرض للمستخدم في قائمة الترتيب. |
+| 14 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 15 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 16 | <code>class GamesProvider extends ChangeNotifier {</code> | بداية تعريف GamesProvider، Provider يقدر يبلّغ المستمعين. |
+| 17 | <code>GamesProvider(this._api);</code> | بيستدعي GamesProvider بالوسائط اللي بعده. |
+| 18 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 19 | <code>final ApiService _api;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 20 | <code>List&lt;Game&gt; _games = [];</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 21 | <code>bool isLoading = false;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 22 | <code>String? error;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 23 | <code>String _query = '';</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 24 | <code>GameSort sort = GameSort.featured;</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 25 | <code>Future&lt;void&gt;? _request;</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
+| 26 | <code>bool _started = false;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 27 | <code>String get query =&gt; _query;</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 28 | <code>bool get hasStarted =&gt; _started;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 29 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 30 | <code>List&lt;Game&gt; get visibleGames {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 31 | <code>final matches = &lt;Game&gt;[];</code> | قائمة جديدة للعروض اللي بتطابق البحث. |
+| 32 | <code>for (final game in _games) {</code> | بيعدي على العروض اللي اتحملت من الـ API. |
+| 33 | <code>if (game.title.toLowerCase().contains(_query)) {</code> | بيقارن العنوان بعد تحويله لحروف صغيرة عشان البحث يشتغل بغض النظر عن حالة الحروف. |
+| 34 | <code>matches.add(game);</code> | بيضّيف اللعبة لو عنوانها مطابق. |
+| 35 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 36 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 37 |  | سطر فاضي للتنظيم. |
+| 38 | <code>// Sort the matches so switching back to Featured restores the API order.</code> | بيوضح إن ترتيب النسخة يمنع تغيير ترتيب Featured الأصلي. |
+| 39 | <code>switch (sort) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 40 | <code>case GameSort.featured:</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 41 | <code>break;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 42 | <code>case GameSort.lowestPrice:</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 43 | <code>matches.sort((a, b) =&gt; a.salePrice.compareTo(b.salePrice));</code> | بيرتب القائمة المطابقة بس، والنسخة الأصلية تفضل بترتيب Featured. |
+| 44 | <code>case GameSort.biggestDiscount:</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 45 | <code>matches.sort((a, b) =&gt; b.discount.compareTo(a.discount));</code> | بيرتب القائمة المطابقة بس، والنسخة الأصلية تفضل بترتيب Featured. |
+| 46 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 47 | <code>return matches;</code> | بيرجع العروض المطابقة بعد الترتيب عشان Home تعرضها. |
+| 48 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 49 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 50 | <code>bool get hasGames =&gt; _games.isNotEmpty;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 51 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 52 | <code>void search(String value) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 53 | <code>_query = value.trim().toLowerCase();</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 54 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
+| 55 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 56 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 57 | <code>void changeSort(GameSort value) {</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
+| 58 | <code>sort = value;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
 | 59 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
-| 60 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 61 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 62 | <code>_games = await _api.fetchGames();</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 63 | <code>} on ApiException catch (exception) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 64 | <code>error = exception.message;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 65 | <code>} catch (_) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 66 | <code>error = 'Could not load the games. Try again.';</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 67 | <code>} finally {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 68 | <code>isLoading = false;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 69 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
-| 70 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 71 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 72 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 60 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 61 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 62 | <code>Future&lt;void&gt; loadOnce() {</code> | بتشتغل أول مرة Home تحتاج البيانات. |
+| 63 | <code>if (_started) return Future&lt;void&gt;.value();</code> | لو التحميل الأول كان بدأ، مش محتاجين نطلب البيانات تلقائي تاني. |
+| 64 | <code>return refresh();</code> | بيبدأ تحميل العروض أول مرة. |
+| 65 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 66 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 67 | <code>Future&lt;void&gt; refresh() {</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 68 | <code>final currentRequest = _request;</code> | بيقرأ الطلب الجاري وبيخلي أي استدعاء جديد يستنى نفس Future. |
+| 69 | <code>if (currentRequest != null) return currentRequest;</code> | بيقرأ الطلب الجاري وبيخلي أي استدعاء جديد يستنى نفس Future. |
+| 70 |  | سطر فاضي للتنظيم. |
+| 71 | <code>// Save the Future before _load can notify listeners and trigger another refresh.</code> | بيوضح إننا بنسجّل الطلب قبل تنبيه المستمعين عشان ما يبدأش طلب تاني. |
+| 72 | <code>final newRequest = Future&lt;void&gt;.microtask(_load).whenComplete(() {</code> | بيأجل بداية التحميل لحين تسجيل الـ Future، عشان أي مستمع يلاقي الطلب الجاري. |
+| 73 | <code>_request = null;</code> | بعد انتهاء الطلب بنفضي متغيره عشان نقدر نبدأ طلب جديد. |
+| 74 | <code>});</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 75 | <code>_request = newRequest;</code> | بيحفظ الطلب الجديد عشان الاستدعاءات المتزامنة تشاركه. |
+| 76 | <code>return newRequest;</code> | بيرجع Future الطلب للواجهة عشان تعرف إمتى التحميل خلص. |
+| 77 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 78 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 79 | <code>Future&lt;void&gt; _load() async {</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
+| 80 | <code>_started = true;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 81 | <code>isLoading = true;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 82 | <code>error = null;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 83 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
+| 84 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 85 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 86 | <code>_games = await _api.fetchGames();</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 87 | <code>} on ApiException catch (exception) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 88 | <code>error = exception.message;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 89 | <code>} catch (_) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 90 | <code>error = 'Could not load the games. Try again.';</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 91 | <code>} finally {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 92 | <code>isLoading = false;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 93 | <code>notifyListeners();</code> | بينبه الـ widgets أو الراوتر بعد تغيّر الحالة. |
+| 94 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 95 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 96 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -645,7 +687,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/routes/app_router.dart`
 
 <details>
-<summary>افتح شرح 162 سطر</summary>
+<summary>افتح شرح 181 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -687,130 +729,149 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 36 | <code>final path = state.uri.path;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
 | 37 | <code>final atSplash = path == '/';</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
 | 38 | <code>final atLogin = path == '/login';</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
-| 39 | <code>if (!session.ready) {</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
-| 40 | <code>if (atSplash) return null;</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
-| 41 | <code>return Uri(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 42 | <code>path: '/',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 43 | <code>queryParameters: {'next': state.uri.toString()},</code> | بيحدد طلب CheapShark GET ومعاملاته أو بيانات تعريف العميل. |
-| 44 | <code>).toString();</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 45 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 46 | <code>if (!session.signedIn) return atLogin ? null : '/login';</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
-| 47 | <code>if (atSplash) {</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
-| 48 | <code>final next = Uri.tryParse(state.uri.queryParameters['next'] ?? '');</code> | بيراجع مسار الرجوع عشان يسمح بمسار داخلي صالح. |
-| 49 | <code>if (next != null &amp;&amp;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 50 | <code>!next.hasAuthority &amp;&amp;</code> | بيراجع مسار الرجوع عشان يسمح بمسار داخلي صالح. |
-| 51 | <code>!next.hasScheme &amp;&amp;</code> | بيراجع مسار الرجوع عشان يسمح بمسار داخلي صالح. |
-| 52 | <code>next.path.startsWith('/') &amp;&amp;</code> | بيراجع مسار الرجوع عشان يسمح بمسار داخلي صالح. |
-| 53 | <code>next.path != '/' &amp;&amp;</code> | بيراجع مسار الرجوع عشان يسمح بمسار داخلي صالح. |
-| 54 | <code>next.path != '/login') {</code> | بيراجع مسار الرجوع عشان يسمح بمسار داخلي صالح. |
-| 55 | <code>return next.toString();</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 56 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 57 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 58 | <code>return atSplash &#124;&#124; atLogin ? '/home' : null;</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
-| 59 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 60 | <code>errorBuilder: (_, _) =&gt;</code> | لو المسار أو الصورة فشلوا بيبني واجهة بديلة. |
-| 61 | <code>const _RouteMessage('This page could not be found.'),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 62 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
-| 63 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 64 | <code>name: AppRoutes.splash,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 65 | <code>path: '/',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 66 | <code>builder: (_, _) =&gt; SplashScreen(onRestore: onRestore),</code> | بيربط شاشة Splash بتهيئة التخزين والجلسة والثيم. |
-| 67 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 68 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 69 | <code>name: AppRoutes.login,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 70 | <code>path: '/login',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 71 | <code>builder: (_, _) =&gt; const LoginScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 72 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 73 | <code>StatefulShellRoute.indexedStack(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
-| 74 | <code>builder: (_, _, navigation) =&gt; MainScreen(navigation: navigation),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 75 | <code>branches: [</code> | بيحدد قيمة الوسيط المسمّى branches للعنصر المفتوح. |
-| 76 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
-| 77 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
-| 78 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 79 | <code>name: AppRoutes.home,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 80 | <code>path: '/home',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 81 | <code>builder: (_, _) =&gt; const HomeScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 82 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
-| 83 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 84 | <code>parentNavigatorKey: rootNavigator,</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 85 | <code>name: AppRoutes.details,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 86 | <code>path: 'game/:id',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 87 | <code>builder: (_, state) {</code> | بيضبط خاصية builder للعنصر الحالي. |
-| 88 | <code>final game = state.extra;</code> | بيمرر أو يتحقق من Game والـ ID بين صفحة العرض والتفاصيل. |
-| 89 | <code>if (game is Game &amp;&amp;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 90 | <code>game.id == state.pathParameters['id']) {</code> | بيمرر أو يتحقق من Game والـ ID بين صفحة العرض والتفاصيل. |
-| 91 | <code>return GameDetailsScreen(game: game);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 92 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 93 | <code>return const _RouteMessage(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 94 | <code>'Open a deal from the catalog to see its details.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 95 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 96 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 97 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 98 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 99 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 100 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 101 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 102 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
-| 103 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
-| 104 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 105 | <code>name: AppRoutes.favorites,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 106 | <code>path: '/favorites',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 107 | <code>builder: (_, _) =&gt; const FavoritesScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 108 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 109 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 110 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 111 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
-| 112 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
-| 113 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 114 | <code>name: AppRoutes.cart,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 115 | <code>path: '/cart',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 116 | <code>builder: (_, _) =&gt; const CartScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 117 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 118 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 119 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 120 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
-| 121 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
-| 122 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
-| 123 | <code>name: AppRoutes.profile,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
-| 124 | <code>path: '/profile',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
-| 125 | <code>builder: (_, _) =&gt; const ProfileScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 126 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 127 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 128 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 129 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 130 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 131 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 132 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 133 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 134 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 135 | <code>class _RouteMessage extends StatelessWidget {</code> | بداية تعريف _RouteMessage، Widget بتترسم حسب المدخلات والحالة اللي بتقراها. |
-| 136 | <code>const _RouteMessage(this.message);</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 137 | <code>final String message;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
-| 138 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 139 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 140 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 141 | <code>return Scaffold(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 142 | <code>appBar: AppBar(title: const Text('GameZone')),</code> | بيحدد قيمة الوسيط المسمّى appBar للعنصر المفتوح. |
-| 143 | <code>body: Center(</code> | بيضبط خاصية body للعنصر الحالي. |
-| 144 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 145 | <code>padding: const EdgeInsets.all(24),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 146 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 147 | <code>mainAxisSize: MainAxisSize.min,</code> | بيحدد قيمة الوسيط المسمّى mainAxisSize للعنصر المفتوح. |
-| 148 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 149 | <code>Text(message, textAlign: TextAlign.center),</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 150 | <code>TextButton(</code> | بيستدعي TextButton بالوسائط اللي بعده. |
-| 151 | <code>onPressed: () =&gt; context.canPop()</code> | بينفذ فتح مسار أو رجوع باستخدام go_router. |
-| 152 | <code>? context.pop()</code> | بينفذ فتح مسار أو رجوع باستخدام go_router. |
-| 153 | <code>: context.goNamed(AppRoutes.home),</code> | بينفذ فتح مسار أو رجوع باستخدام go_router. |
-| 154 | <code>child: const Text('Go back'),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 155 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 156 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 157 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 158 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 159 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 160 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 161 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 162 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 39 |  | سطر فاضي للتنظيم. |
+| 40 | <code>if (!session.ready) {</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
+| 41 | <code>if (atSplash) return null;</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
+| 42 | <code>return Uri(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 43 | <code>path: '/',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 44 | <code>queryParameters: {'next': state.uri.toString()},</code> | بيحدد طلب CheapShark GET ومعاملاته أو بيانات تعريف العميل. |
+| 45 | <code>).toString();</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 46 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 47 |  | سطر فاضي للتنظيم. |
+| 48 | <code>if (!session.signedIn) {</code> | لو مفيش جلسة، الحارس هيسمح بـ Login ويحوّل أي شاشة تانية ليها. |
+| 49 | <code>if (atLogin) return null;</code> | لو المستخدم خارج وهو فعلًا في Login، مفيش تحويل مطلوب. |
+| 50 | <code>return '/login';</code> | بيحوّل المستخدم لصفحة تسجيل الدخول. |
+| 51 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 52 |  | سطر فاضي للتنظيم. |
+| 53 | <code>if (atSplash) {</code> | شرط من الحارس بينسّق Splash وLogin والصفحات المحمية حسب حالة الجلسة. |
+| 54 | <code>return _destinationAfterSplash(state.uri);</code> | بيحدد هنروح فين بعد Splash لما تكون فيه جلسة صالحة. |
+| 55 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 56 | <code>if (atLogin) return '/home';</code> | لو المستخدم عنده جلسة وفتح Login، بيروح Home. |
+| 57 | <code>return null;</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 58 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 59 | <code>errorBuilder: (_, _) =&gt;</code> | لو المسار أو الصورة فشلوا بيبني واجهة بديلة. |
+| 60 | <code>const _RouteMessage('This page could not be found.'),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 61 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
+| 62 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 63 | <code>name: AppRoutes.splash,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 64 | <code>path: '/',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 65 | <code>builder: (_, _) =&gt; SplashScreen(onRestore: onRestore),</code> | بيربط شاشة Splash بتهيئة التخزين والجلسة والثيم. |
+| 66 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 67 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 68 | <code>name: AppRoutes.login,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 69 | <code>path: '/login',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 70 | <code>builder: (_, _) =&gt; const LoginScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 71 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 72 | <code>StatefulShellRoute.indexedStack(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
+| 73 | <code>builder: (_, _, navigation) =&gt; MainScreen(navigation: navigation),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 74 | <code>branches: [</code> | بيحدد قيمة الوسيط المسمّى branches للعنصر المفتوح. |
+| 75 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
+| 76 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
+| 77 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 78 | <code>name: AppRoutes.home,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 79 | <code>path: '/home',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 80 | <code>builder: (_, _) =&gt; const HomeScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 81 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
+| 82 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 83 | <code>parentNavigatorKey: rootNavigator,</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 84 | <code>name: AppRoutes.details,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 85 | <code>path: 'game/:id',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 86 | <code>builder: (_, state) {</code> | بيضبط خاصية builder للعنصر الحالي. |
+| 87 | <code>final game = state.extra;</code> | بيمرر أو يتحقق من Game والـ ID بين صفحة العرض والتفاصيل. |
+| 88 | <code>if (game is Game &amp;&amp;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 89 | <code>game.id == state.pathParameters['id']) {</code> | بيمرر أو يتحقق من Game والـ ID بين صفحة العرض والتفاصيل. |
+| 90 | <code>return GameDetailsScreen(game: game);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 91 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 92 | <code>return const _RouteMessage(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 93 | <code>'Open a deal from the catalog to see its details.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 94 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 95 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 96 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 97 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 98 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 99 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 100 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 101 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
+| 102 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
+| 103 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 104 | <code>name: AppRoutes.favorites,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 105 | <code>path: '/favorites',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 106 | <code>builder: (_, _) =&gt; const FavoritesScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 107 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 108 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 109 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 110 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
+| 111 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
+| 112 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 113 | <code>name: AppRoutes.cart,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 114 | <code>path: '/cart',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 115 | <code>builder: (_, _) =&gt; const CartScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 116 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 117 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 118 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 119 | <code>StatefulShellBranch(</code> | بيجهز تبويبات لها مكدسات محفوظة تحت الشريط السفلي. |
+| 120 | <code>routes: [</code> | بيحدد قيمة الوسيط المسمّى routes للعنصر المفتوح. |
+| 121 | <code>GoRoute(</code> | بيسجل شاشة عند مسار وبيحدد الـ navigator اللي هيعرضها. |
+| 122 | <code>name: AppRoutes.profile,</code> | بيحدد قيمة الوسيط المسمّى name للعنصر المفتوح. |
+| 123 | <code>path: '/profile',</code> | بيحدد قيمة الوسيط المسمّى path للعنصر المفتوح. |
+| 124 | <code>builder: (_, _) =&gt; const ProfileScreen(),</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 125 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 126 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 127 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 128 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 129 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 130 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 131 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 132 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 133 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 134 | <code>String _destinationAfterSplash(Uri splashUri) {</code> | بيحدد هنروح فين بعد Splash لما تكون فيه جلسة صالحة. |
+| 135 | <code>final savedLocation = splashUri.queryParameters['next'];</code> | بيقرأ المسار المطلوب من معامل next في رابط Splash. |
+| 136 | <code>if (savedLocation == null) return '/home';</code> | لو مفيش مسار محفوظ، هنفتح Home. |
+| 137 |  | سطر فاضي للتنظيم. |
+| 138 | <code>final destination = Uri.tryParse(savedLocation);</code> | بيحاول يقرأ المسار كرابط. لو صيغته غلط بيرجع null. |
+| 139 | <code>if (destination == null) return '/home';</code> | لو المسار متقراش، بنرجع Home. |
+| 140 |  | سطر فاضي للتنظيم. |
+| 141 | <code>// Only resume internal routes, and never send a signed-in user back to login.</code> | بيوضح إننا بنسمح للمسارات الداخلية بس، وما بنرجعش لـ Login بعد نجاح الدخول. |
+| 142 | <code>if (destination.hasAuthority &#124;&#124; destination.hasScheme) return '/home';</code> | بيستبعد الروابط الخارجية أو الروابط اللي لها scheme. |
+| 143 | <code>final path = destination.path;</code> | بيفصل جزء المسار عن باقي الرابط عشان يراجعه. |
+| 144 | <code>if (!path.startsWith('/') &#124;&#124; path == '/' &#124;&#124; path == '/login') {</code> | بيشترط مسار داخلي يبدأ بشرطة مائلة وبيستبعد Splash وLogin. |
+| 145 | <code>return '/home';</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 146 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 147 | <code>return destination.toString();</code> | بيرجع المسار الداخلي بنفس معاملاته. |
+| 148 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 149 |  | سطر فاضي للتنظيم. |
+| 150 | <code>class _RouteMessage extends StatelessWidget {</code> | بداية تعريف _RouteMessage، Widget بتترسم حسب المدخلات والحالة اللي بتقراها. |
+| 151 | <code>const _RouteMessage(this.message);</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 152 | <code>final String message;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
+| 153 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 154 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 155 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 156 | <code>return Scaffold(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 157 | <code>appBar: AppBar(title: const Text('GameZone')),</code> | بيحدد قيمة الوسيط المسمّى appBar للعنصر المفتوح. |
+| 158 | <code>body: Center(</code> | بيضبط خاصية body للعنصر الحالي. |
+| 159 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 160 | <code>padding: const EdgeInsets.all(24),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 161 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 162 | <code>mainAxisSize: MainAxisSize.min,</code> | بيحدد قيمة الوسيط المسمّى mainAxisSize للعنصر المفتوح. |
+| 163 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 164 | <code>Text(message, textAlign: TextAlign.center),</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 165 | <code>TextButton(</code> | بيستدعي TextButton بالوسائط اللي بعده. |
+| 166 | <code>onPressed: () {</code> | بيحدد خاصية onPressed للعنصر المفتوح. |
+| 167 | <code>if (context.canPop()) {</code> | بيشوف لو فيه شاشة سابقة نقدر نرجع لها. |
+| 168 | <code>context.pop();</code> | بيقفل الشاشة الحالية ويرجع للشاشة اللي قبلها. |
+| 169 | <code>} else {</code> | بيكمل في الحالة البديلة لو الشرط اللي فوق ما اتحققش. |
+| 170 | <code>context.goNamed(AppRoutes.home);</code> | بيفتح Home لو مفيش شاشة سابقة. |
+| 171 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 172 | <code>},</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 173 | <code>child: const Text('Go back'),</code> | بيضبط خاصية child للعنصر الحالي. |
+| 174 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 175 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 176 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 177 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 178 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 179 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 180 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 181 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -1038,7 +1099,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/screens/game_details_screen.dart`
 
 <details>
-<summary>افتح شرح 96 سطر</summary>
+<summary>افتح شرح 98 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -1063,81 +1124,83 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 19 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
 | 20 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
 | 21 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 22 | <code>final muted = Theme.of(context).colorScheme.onSurfaceVariant;</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 23 | <code>return Scaffold(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 24 | <code>appBar: AppBar(</code> | بيحدد قيمة الوسيط المسمّى appBar للعنصر المفتوح. |
-| 25 | <code>leading: IconButton(</code> | بيضبط خاصية leading للعنصر الحالي. |
-| 26 | <code>tooltip: 'Back',</code> | بيضبط خاصية tooltip للعنصر الحالي. |
-| 27 | <code>icon: const Icon(Icons.arrow_back),</code> | بيضبط خاصية icon للعنصر الحالي. |
-| 28 | <code>onPressed: () =&gt; context.canPop()</code> | بينفذ فتح مسار أو رجوع باستخدام go_router. |
-| 29 | <code>? context.pop()</code> | بينفذ فتح مسار أو رجوع باستخدام go_router. |
-| 30 | <code>: context.goNamed(AppRoutes.home),</code> | بينفذ فتح مسار أو رجوع باستخدام go_router. |
-| 31 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 32 | <code>title: const Text('Game details'),</code> | بيضبط خاصية title للعنصر الحالي. |
-| 33 | <code>actions: [</code> | بيضبط خاصية actions للعنصر الحالي. |
-| 34 | <code>FavoriteButton(game: game),</code> | بيستدعي FavoriteButton بالوسائط اللي بعده. |
-| 35 | <code>const SizedBox(width: 12),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 36 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 37 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 38 | <code>body: SafeArea(</code> | بيضبط خاصية body للعنصر الحالي. |
-| 39 | <code>child: ListView(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 40 | <code>padding: const EdgeInsets.all(16),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 41 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 42 | <code>ClipRRect(</code> | بيستدعي ClipRRect بالوسائط اللي بعده. |
-| 43 | <code>borderRadius: BorderRadius.circular(18),</code> | بيحدد قيمة الوسيط المسمّى borderRadius للعنصر المفتوح. |
-| 44 | <code>child: AspectRatio(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 45 | <code>aspectRatio: 2.4,</code> | بيحدد قيمة الوسيط المسمّى aspectRatio للعنصر المفتوح. |
-| 46 | <code>child: GameThumbnail(game: game),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 47 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 48 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 49 | <code>const SizedBox(height: 20),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 50 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 51 | <code>game.title,</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
-| 52 | <code>style: Theme.of(context).textTheme.headlineMedium</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 53 | <code>?.copyWith(fontWeight: FontWeight.w800),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 22 | <code>final theme = Theme.of(context);</code> | بياخد ألوان وخطوط الثيم الحالي من الـ context. |
+| 23 | <code>final muted = theme.colorScheme.onSurfaceVariant;</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 24 | <code>final review = game.steamRatingText;</code> | بيجهز نص تقييم Steam لو متاح. |
+| 25 | <code>final score = game.metacriticScore;</code> | بيجهز درجة Metacritic لو موجودة. |
+| 26 | <code>return Scaffold(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 27 | <code>appBar: AppBar(</code> | بيحدد قيمة الوسيط المسمّى appBar للعنصر المفتوح. |
+| 28 | <code>leading: IconButton(</code> | بيضبط خاصية leading للعنصر الحالي. |
+| 29 | <code>tooltip: 'Back',</code> | بيضبط خاصية tooltip للعنصر الحالي. |
+| 30 | <code>icon: const Icon(Icons.arrow_back),</code> | بيضبط خاصية icon للعنصر الحالي. |
+| 31 | <code>onPressed: () {</code> | بيحدد خاصية onPressed للعنصر المفتوح. |
+| 32 | <code>if (context.canPop()) {</code> | بيشوف لو فيه شاشة سابقة نقدر نرجع لها. |
+| 33 | <code>context.pop();</code> | بيرجع للتبويب أو الشاشة اللي فتحت تفاصيل اللعبة. |
+| 34 | <code>} else {</code> | بيكمل في الحالة البديلة لو الشرط اللي فوق ما اتحققش. |
+| 35 | <code>context.goNamed(AppRoutes.home);</code> | بيروح Home لو مفيش شاشة سابقة. |
+| 36 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 37 | <code>},</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 38 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 39 | <code>title: const Text('Game details'),</code> | بيضبط خاصية title للعنصر الحالي. |
+| 40 | <code>actions: [</code> | بيضبط خاصية actions للعنصر الحالي. |
+| 41 | <code>FavoriteButton(game: game),</code> | بيستدعي FavoriteButton بالوسائط اللي بعده. |
+| 42 | <code>const SizedBox(width: 12),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 43 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 44 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 45 | <code>body: SafeArea(</code> | بيضبط خاصية body للعنصر الحالي. |
+| 46 | <code>child: ListView(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 47 | <code>padding: const EdgeInsets.all(16),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 48 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 49 | <code>ClipRRect(</code> | بيستدعي ClipRRect بالوسائط اللي بعده. |
+| 50 | <code>borderRadius: BorderRadius.circular(18),</code> | بيحدد قيمة الوسيط المسمّى borderRadius للعنصر المفتوح. |
+| 51 | <code>child: AspectRatio(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 52 | <code>aspectRatio: 2.4,</code> | بيحدد قيمة الوسيط المسمّى aspectRatio للعنصر المفتوح. |
+| 53 | <code>child: GameThumbnail(game: game),</code> | بيضبط خاصية child للعنصر الحالي. |
 | 54 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 55 | <code>const SizedBox(height: 14),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 56 | <code>Card(</code> | بيستدعي Card بالوسائط اللي بعده. |
-| 57 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 58 | <code>padding: const EdgeInsets.all(16),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 59 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 60 | <code>crossAxisAlignment: CrossAxisAlignment.start,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
-| 61 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 62 | <code>Text('Steam price · USD', style: TextStyle(color: muted)),</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 63 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 64 | <code>Wrap(</code> | بيستدعي Wrap بالوسائط اللي بعده. |
-| 65 | <code>spacing: 12,</code> | بيحدد قيمة الوسيط المسمّى spacing للعنصر المفتوح. |
-| 66 | <code>runSpacing: 5,</code> | بيحدد قيمة الوسيط المسمّى runSpacing للعنصر المفتوح. |
-| 67 | <code>crossAxisAlignment: WrapCrossAlignment.center,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
-| 68 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 69 | <code>GamePrices(game: game),</code> | بيستدعي GamePrices بالوسائط اللي بعده. |
-| 70 | <code>DiscountBadge(label: game.discountLabel),</code> | بيستدعي DiscountBadge بالوسائط اللي بعده. |
-| 71 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 72 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 73 | <code>const SizedBox(height: 12),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 74 | <code>if (game.steamRating != null)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 75 | <code>Text('Steam user reviews: ${game.steamRating}%'),</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 76 | <code>if (game.steamRatingText case final review?)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 77 | <code>Text(review, style: TextStyle(color: muted)),</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 78 | <code>if (game.metacriticScore case final score?)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 79 | <code>Text('Metacritic: $score/100'),</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 80 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 81 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 82 | <code>'CheapShark game ID: ${game.id}',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 83 | <code>style: TextStyle(color: muted),</code> | بيضبط خاصية style للعنصر الحالي. |
-| 84 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 85 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 55 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 56 | <code>const SizedBox(height: 20),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 57 | <code>Text(game.title, style: theme.textTheme.headlineMedium),</code> | بيستخدم شكل العنوان المحدد في الثيم. |
+| 58 | <code>const SizedBox(height: 14),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 59 | <code>Card(</code> | بيستدعي Card بالوسائط اللي بعده. |
+| 60 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 61 | <code>padding: const EdgeInsets.all(16),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 62 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 63 | <code>crossAxisAlignment: CrossAxisAlignment.start,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
+| 64 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 65 | <code>Text('Steam price · USD', style: TextStyle(color: muted)),</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 66 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 67 | <code>Wrap(</code> | بيستدعي Wrap بالوسائط اللي بعده. |
+| 68 | <code>spacing: 12,</code> | بيحدد قيمة الوسيط المسمّى spacing للعنصر المفتوح. |
+| 69 | <code>runSpacing: 5,</code> | بيحدد قيمة الوسيط المسمّى runSpacing للعنصر المفتوح. |
+| 70 | <code>crossAxisAlignment: WrapCrossAlignment.center,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
+| 71 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 72 | <code>GamePrices(game: game),</code> | بيستدعي GamePrices بالوسائط اللي بعده. |
+| 73 | <code>DiscountBadge(label: game.discountLabel),</code> | بيستدعي DiscountBadge بالوسائط اللي بعده. |
+| 74 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 75 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 76 | <code>const SizedBox(height: 12),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 77 | <code>if (game.steamRating != null)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 78 | <code>Text('Steam user reviews: ${game.steamRating}%'),</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 79 | <code>if (review != null)</code> | بيعرض تعليق التقييم لو النص موجود. |
+| 80 | <code>Text(review, style: TextStyle(color: muted)),</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 81 | <code>if (score != null) Text('Metacritic: $score/100'),</code> | بيعرض درجة Metacritic لو القيمة متاحة. |
+| 82 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 83 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 84 | <code>'CheapShark game ID: ${game.id}',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 85 | <code>style: TextStyle(color: muted),</code> | بيضبط خاصية style للعنصر الحالي. |
 | 86 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 87 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 87 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 88 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 89 | <code>const SizedBox(height: 16),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 90 | <code>AddToCartButton(game: game),</code> | بيستدعي AddToCartButton بالوسائط اللي بعده. |
-| 91 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 92 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 93 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 94 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 95 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 96 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 89 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 90 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 91 | <code>const SizedBox(height: 16),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 92 | <code>AddToCartButton(game: game),</code> | بيستدعي AddToCartButton بالوسائط اللي بعده. |
+| 93 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 94 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 95 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 96 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 97 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 98 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -1145,7 +1208,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/screens/home_screen.dart`
 
 <details>
-<summary>افتح شرح 250 سطر</summary>
+<summary>افتح شرح 242 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -1170,235 +1233,227 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 19 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
 | 20 | <code>void initState() {</code> | بيجهز حالة الشاشة مرة واحدة ويبدأ الشغل بعد أول frame عند الحاجة. |
 | 21 | <code>super.initState();</code> | بيجهز حالة الشاشة مرة واحدة ويبدأ الشغل بعد أول frame عند الحاجة. |
-| 22 | <code>final games = context.read&lt;GamesProvider&gt;();</code> | بيقرأ الـ Provider من غير اشتراك، عشان ينفّذ عملية أو يهيّأ قيمة. |
-| 23 | <code>_search = TextEditingController(text: games.query);</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
-| 24 | <code>WidgetsBinding.instance.addPostFrameCallback((_) {</code> | بيجهز حالة الشاشة مرة واحدة ويبدأ الشغل بعد أول frame عند الحاجة. |
-| 25 | <code>if (mounted) games.loadOnce();</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
-| 26 | <code>});</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 27 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 28 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 29 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 30 | <code>void dispose() {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 31 | <code>_search.dispose();</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
-| 32 | <code>super.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
-| 33 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 34 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 35 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 36 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 37 | <code>final provider = context.watch&lt;GamesProvider&gt;();</code> | بيقرأ الحالة ويعمل اشتراك للتغييرات عشان الواجهة تتحدّث. |
-| 38 | <code>final games = provider.visibleGames;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 39 | <code>final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
-| 40 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 41 | <code>return RefreshIndicator(</code> | بيربط السحب بـ Future التحديث حتى لما المحتوى أقصر من الشاشة. |
-| 42 | <code>onRefresh: provider.refresh,</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 43 | <code>child: CustomScrollView(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 44 | <code>key: const PageStorageKey('homeScroll'),</code> | بيحدد قيمة الوسيط المسمّى key للعنصر المفتوح. |
-| 45 | <code>physics: const AlwaysScrollableScrollPhysics(),</code> | بيربط السحب بـ Future التحديث حتى لما المحتوى أقصر من الشاشة. |
-| 46 | <code>slivers: [</code> | بيحدد قيمة الوسيط المسمّى slivers للعنصر المفتوح. |
-| 47 | <code>SliverToBoxAdapter(</code> | بيستدعي SliverToBoxAdapter بالوسائط اللي بعده. |
-| 48 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 49 | <code>padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 50 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 51 | <code>crossAxisAlignment: CrossAxisAlignment.start,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
-| 52 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 53 | <code>TextField(</code> | بيستدعي TextField بالوسائط اللي بعده. |
-| 54 | <code>controller: _search,</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
-| 55 | <code>onChanged: context.read&lt;GamesProvider&gt;().search,</code> | بيقرأ الـ Provider من غير اشتراك، عشان ينفّذ عملية أو يهيّأ قيمة. |
-| 56 | <code>decoration: const InputDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
-| 57 | <code>hintText: 'Search games',</code> | بيحدد قيمة الوسيط المسمّى hintText للعنصر المفتوح. |
-| 58 | <code>prefixIcon: Icon(Icons.search),</code> | بيحدد قيمة الوسيط المسمّى prefixIcon للعنصر المفتوح. |
-| 59 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 60 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 61 | <code>const SizedBox(height: 14),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 62 | <code>const _DealsBanner(),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 63 | <code>const SizedBox(height: 16),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 64 | <code>Wrap(</code> | بيستدعي Wrap بالوسائط اللي بعده. |
-| 65 | <code>spacing: 10,</code> | بيحدد قيمة الوسيط المسمّى spacing للعنصر المفتوح. |
-| 66 | <code>crossAxisAlignment: WrapCrossAlignment.center,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
-| 67 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 68 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 69 | <code>'Browse deals',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 70 | <code>style: Theme.of(context).textTheme.titleLarge</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 71 | <code>?.copyWith(fontWeight: FontWeight.w800),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 72 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 73 | <code>PopupMenuButton&lt;GameSort&gt;(</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 74 | <code>tooltip: 'Sort deals',</code> | بيضبط خاصية tooltip للعنصر الحالي. |
-| 75 | <code>initialValue: provider.sort,</code> | بيحدد قيمة الوسيط المسمّى initialValue للعنصر المفتوح. |
-| 76 | <code>onSelected: context.read&lt;GamesProvider&gt;().changeSort,</code> | بيقرأ الـ Provider من غير اشتراك، عشان ينفّذ عملية أو يهيّأ قيمة. |
-| 77 | <code>itemBuilder: (_) =&gt; const [</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
-| 78 | <code>PopupMenuItem(</code> | بيستدعي PopupMenuItem بالوسائط اللي بعده. |
-| 79 | <code>value: GameSort.featured,</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 80 | <code>child: Text('Featured'),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 81 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 82 | <code>PopupMenuItem(</code> | بيستدعي PopupMenuItem بالوسائط اللي بعده. |
-| 83 | <code>value: GameSort.lowestPrice,</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 84 | <code>child: Text('Lowest price'),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 85 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 86 | <code>PopupMenuItem(</code> | بيستدعي PopupMenuItem بالوسائط اللي بعده. |
-| 87 | <code>value: GameSort.biggestDiscount,</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 88 | <code>child: Text('Biggest discount'),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 89 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 90 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 91 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 92 | <code>padding: const EdgeInsets.symmetric(vertical: 10),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 93 | <code>child: Row(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 94 | <code>mainAxisSize: MainAxisSize.min,</code> | بيحدد قيمة الوسيط المسمّى mainAxisSize للعنصر المفتوح. |
-| 95 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 96 | <code>Icon(</code> | بيستدعي Icon بالوسائط اللي بعده. |
-| 97 | <code>Icons.sort_rounded,</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
-| 98 | <code>size: 19,</code> | بيحدد قيمة الوسيط المسمّى size للعنصر المفتوح. |
-| 99 | <code>color: Theme.of(context).colorScheme.primary,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 22 | <code>final provider = context.read&lt;GamesProvider&gt;();</code> | بيجيب الـ Provider عشان يجهز البحث والتحميل الأول. |
+| 23 | <code>_search = TextEditingController(text: provider.query);</code> | بيبدأ حقل البحث بالقيمة الموجودة في الـ Provider. |
+| 24 | <code>// Updating a provider can rebuild the screen, so wait until its first frame.</code> | بيوضح ليه طلب التحميل بيبدأ بعد أول frame. |
+| 25 | <code>WidgetsBinding.instance.addPostFrameCallback((_) {</code> | بيجهز حالة الشاشة مرة واحدة ويبدأ الشغل بعد أول frame عند الحاجة. |
+| 26 | <code>if (mounted) provider.loadOnce();</code> | بيطلب التحميل الأول بعد ما الشاشة تترسم. |
+| 27 | <code>});</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 28 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 29 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 30 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 31 | <code>void dispose() {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 32 | <code>_search.dispose();</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
+| 33 | <code>super.dispose();</code> | بينظف كائن أو الاشتراك الخاص به من الذاكرة عند الإزالة. |
+| 34 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 35 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 36 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 37 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 38 | <code>final provider = context.watch&lt;GamesProvider&gt;();</code> | بيقرأ الحالة ويعمل اشتراك للتغييرات عشان الواجهة تتحدّث. |
+| 39 | <code>final games = provider.visibleGames;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 40 | <code>final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
+| 41 | <code>final errorMessage = provider.error;</code> | بياخد رسالة الخطأ من الـ Provider لو فيه مشكلة. |
+| 42 | <code>final showInitialLoading =</code> | بيتأكد إذا كانت الشاشة لسه مستنية أول بيانات. |
+| 43 | <code>!provider.hasGames &amp;&amp; (!provider.hasStarted &#124;&#124; provider.isLoading);</code> | بيخفي مؤشر أول تحميل لو فيه عروض قديمة لسه ظاهرة. |
+| 44 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 45 | <code>return RefreshIndicator(</code> | بيربط السحب بـ Future التحديث حتى لما المحتوى أقصر من الشاشة. |
+| 46 | <code>onRefresh: provider.refresh,</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
+| 47 | <code>child: CustomScrollView(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 48 | <code>key: const PageStorageKey('homeScroll'),</code> | بيحدد قيمة الوسيط المسمّى key للعنصر المفتوح. |
+| 49 | <code>physics: const AlwaysScrollableScrollPhysics(),</code> | بيربط السحب بـ Future التحديث حتى لما المحتوى أقصر من الشاشة. |
+| 50 | <code>slivers: [</code> | بيحدد قيمة الوسيط المسمّى slivers للعنصر المفتوح. |
+| 51 | <code>SliverToBoxAdapter(</code> | بيستدعي SliverToBoxAdapter بالوسائط اللي بعده. |
+| 52 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 53 | <code>padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 54 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 55 | <code>crossAxisAlignment: CrossAxisAlignment.start,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
+| 56 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 57 | <code>TextField(</code> | بيستدعي TextField بالوسائط اللي بعده. |
+| 58 | <code>controller: _search,</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
+| 59 | <code>onChanged: provider.search,</code> | أي كتابة في البحث بتحدّث الفلتر المحلي. |
+| 60 | <code>decoration: const InputDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
+| 61 | <code>hintText: 'Search games',</code> | بيحدد قيمة الوسيط المسمّى hintText للعنصر المفتوح. |
+| 62 | <code>prefixIcon: Icon(Icons.search),</code> | بيحدد قيمة الوسيط المسمّى prefixIcon للعنصر المفتوح. |
+| 63 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 64 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 65 | <code>const SizedBox(height: 14),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 66 | <code>const _DealsBanner(),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 67 | <code>const SizedBox(height: 16),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 68 | <code>Wrap(</code> | بيستدعي Wrap بالوسائط اللي بعده. |
+| 69 | <code>spacing: 10,</code> | بيحدد قيمة الوسيط المسمّى spacing للعنصر المفتوح. |
+| 70 | <code>crossAxisAlignment: WrapCrossAlignment.center,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
+| 71 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 72 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 73 | <code>'Browse deals',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 74 | <code>style: Theme.of(context).textTheme.titleLarge</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 75 | <code>?.copyWith(fontWeight: FontWeight.w800),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 76 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 77 | <code>PopupMenuButton&lt;GameSort&gt;(</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 78 | <code>tooltip: 'Sort deals',</code> | بيضبط خاصية tooltip للعنصر الحالي. |
+| 79 | <code>initialValue: provider.sort,</code> | بيحدد قيمة الوسيط المسمّى initialValue للعنصر المفتوح. |
+| 80 | <code>onSelected: provider.changeSort,</code> | اختيار الترتيب بيغيّر طريقة عرض نفس العروض. |
+| 81 | <code>itemBuilder: (_) =&gt; [</code> | بيحدد خاصية itemBuilder للعنصر المفتوح. |
+| 82 | <code>for (final sort in GameSort.values)</code> | بيعمل اختيار لكل نوع ترتيب متاح في الـ enum. |
+| 83 | <code>PopupMenuItem(value: sort, child: Text(sort.label)),</code> | دي قيمة الترتيب اللي هتتبعت للـ Provider عند الاختيار. |
+| 84 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 85 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 86 | <code>padding: const EdgeInsets.symmetric(vertical: 10),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 87 | <code>child: Row(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 88 | <code>mainAxisSize: MainAxisSize.min,</code> | بيحدد قيمة الوسيط المسمّى mainAxisSize للعنصر المفتوح. |
+| 89 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 90 | <code>Icon(</code> | بيستدعي Icon بالوسائط اللي بعده. |
+| 91 | <code>Icons.sort_rounded,</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
+| 92 | <code>size: 19,</code> | بيحدد قيمة الوسيط المسمّى size للعنصر المفتوح. |
+| 93 | <code>color: Theme.of(context).colorScheme.primary,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 94 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 95 | <code>const SizedBox(width: 4),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 96 | <code>Text(provider.sort.label),</code> | بيعرض اسم الترتيب اللي المستخدم مختاره حاليًا. |
+| 97 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 98 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 99 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 100 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 101 | <code>const SizedBox(width: 4),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 102 | <code>Text(switch (provider.sort) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 103 | <code>GameSort.featured =&gt; 'Featured',</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 104 | <code>GameSort.lowestPrice =&gt; 'Lowest price',</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 105 | <code>GameSort.biggestDiscount =&gt; 'Biggest discount',</code> | بيفلتر أو يرتب نسخة الداتا الموجودة في الذاكرة حسب اختيار المستخدم. |
-| 106 | <code>}),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 107 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 108 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 109 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 110 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 111 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 112 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 113 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 114 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 115 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 116 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 117 | <code>if ((!provider.hasStarted &#124;&#124; provider.isLoading) &amp;&amp;</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 118 | <code>!provider.hasGames)</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 119 | <code>const SliverFillRemaining(</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 120 | <code>hasScrollBody: false,</code> | بيحدد قيمة الوسيط المسمّى hasScrollBody للعنصر المفتوح. |
-| 121 | <code>child: Center(child: CircularProgressIndicator()),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 122 | <code>)</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 123 | <code>else ...[</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 124 | <code>if (provider.error case final message?)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 125 | <code>SliverToBoxAdapter(</code> | بيستدعي SliverToBoxAdapter بالوسائط اللي بعده. |
-| 126 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 127 | <code>padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 128 | <code>child: Card(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 129 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 130 | <code>padding: const EdgeInsets.all(14),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 131 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 132 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 133 | <code>Text(message, textAlign: TextAlign.center),</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 134 | <code>if (provider.hasGames)</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 135 | <code>const Text('Showing the last loaded deals.'),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 136 | <code>TextButton(</code> | بيستدعي TextButton بالوسائط اللي بعده. |
-| 137 | <code>onPressed: provider.refresh,</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
-| 138 | <code>child: const Text('Retry'),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 139 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 140 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 141 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 142 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 101 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 102 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 103 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 104 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 105 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 106 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 107 | <code>if (showInitialLoading)</code> | بيعرض المؤشر لو دي أول مرة والبيانات لسه مش موجودة. |
+| 108 | <code>const SliverFillRemaining(</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 109 | <code>hasScrollBody: false,</code> | بيحدد قيمة الوسيط المسمّى hasScrollBody للعنصر المفتوح. |
+| 110 | <code>child: Center(child: CircularProgressIndicator()),</code> | بيضبط خاصية child للعنصر الحالي. |
+| 111 | <code>)</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 112 | <code>else ...[</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 113 | <code>if (errorMessage != null)</code> | بيعرض رسالة واضحة وزر Retry لو حصل خطأ. |
+| 114 | <code>SliverToBoxAdapter(</code> | بيستدعي SliverToBoxAdapter بالوسائط اللي بعده. |
+| 115 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 116 | <code>padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 117 | <code>child: Card(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 118 | <code>child: Padding(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 119 | <code>padding: const EdgeInsets.all(14),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 120 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 121 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 122 | <code>Text(errorMessage, textAlign: TextAlign.center),</code> | بيحط نص رسالة الخطأ في منتصف المساحة. |
+| 123 | <code>if (provider.hasGames)</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 124 | <code>const Text('Showing the last loaded deals.'),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 125 | <code>TextButton(</code> | بيستدعي TextButton بالوسائط اللي بعده. |
+| 126 | <code>onPressed: provider.refresh,</code> | بيبدأ تحميل أو يشترك في الطلب الجاري بدل ما يكرر الطلب. |
+| 127 | <code>child: const Text('Retry'),</code> | بيضبط خاصية child للعنصر الحالي. |
+| 128 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 129 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 130 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 131 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 132 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 133 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 134 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 135 | <code>if (games.isEmpty &amp;&amp; errorMessage == null)</code> | لو القائمة فاضية ومفيش خطأ، بنعرض رسالة الحالة الفاضية. |
+| 136 | <code>SliverFillRemaining(</code> | بيستدعي SliverFillRemaining بالوسائط اللي بعده. |
+| 137 | <code>hasScrollBody: false,</code> | بيحدد قيمة الوسيط المسمّى hasScrollBody للعنصر المفتوح. |
+| 138 | <code>child: Center(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 139 | <code>child: Text(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 140 | <code>provider.hasGames</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
+| 141 | <code>? 'No games match your search.'</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 142 | <code>: 'No deals available.',</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
 | 143 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 144 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 145 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 146 | <code>if (games.isEmpty &amp;&amp; provider.error == null)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 147 | <code>SliverFillRemaining(</code> | بيستدعي SliverFillRemaining بالوسائط اللي بعده. |
-| 148 | <code>hasScrollBody: false,</code> | بيحدد قيمة الوسيط المسمّى hasScrollBody للعنصر المفتوح. |
-| 149 | <code>child: Center(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 150 | <code>child: Text(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 151 | <code>provider.hasGames</code> | بيحدد وقت عرض التحميل، البيانات الموجودة، أو الحالة الفاضية. |
-| 152 | <code>? 'No games match your search.'</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 153 | <code>: 'No deals available.',</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 154 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 155 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 156 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 157 | <code>if (games.isNotEmpty)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 158 | <code>SliverToBoxAdapter(</code> | بيستدعي SliverToBoxAdapter بالوسائط اللي بعده. |
-| 159 | <code>child: _CatalogGrid(games: games, textScale: textScale),</code> | بيضبط خاصية child للعنصر الحالي. |
-| 160 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 161 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 162 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 163 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 164 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 165 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 166 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 167 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 168 | <code>class _CatalogGrid extends StatelessWidget {</code> | بداية تعريف _CatalogGrid، Widget بتترسم حسب المدخلات والحالة اللي بتقراها. |
-| 169 | <code>const _CatalogGrid({required this.games, required this.textScale});</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 170 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 171 | <code>final List&lt;Game&gt; games;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 172 | <code>final double textScale;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
-| 173 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 174 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 175 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 176 | <code>final width = MediaQuery.sizeOf(context).width;</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
-| 177 | <code>final minimum = textScale &gt;= 1.55 ? 440 : 350;</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
-| 178 | <code>final columns = width &lt; minimum</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
-| 179 | <code>? 1</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 180 | <code>: width &lt; 620</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 181 | <code>? 2</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 182 | <code>: width &lt; 880</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 183 | <code>? 3</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 184 | <code>: 4;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 185 | <code>return Center(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 186 | <code>child: ConstrainedBox(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 187 | <code>constraints: const BoxConstraints(maxWidth: 1024),</code> | بيحدد قيمة الوسيط المسمّى constraints للعنصر المفتوح. |
-| 188 | <code>child: GridView.builder(</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
-| 189 | <code>primary: false,</code> | بيحدد قيمة الوسيط المسمّى primary للعنصر المفتوح. |
-| 190 | <code>padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 191 | <code>shrinkWrap: true,</code> | بيحدد قيمة الوسيط المسمّى shrinkWrap للعنصر المفتوح. |
-| 192 | <code>physics: const NeverScrollableScrollPhysics(),</code> | بيحدد قيمة الوسيط المسمّى physics للعنصر المفتوح. |
-| 193 | <code>itemCount: games.length,</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
-| 194 | <code>gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(</code> | بيحدد قيمة الوسيط المسمّى gridDelegate للعنصر المفتوح. |
-| 195 | <code>crossAxisCount: columns,</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
-| 196 | <code>mainAxisSpacing: 12,</code> | بيحدد قيمة الوسيط المسمّى mainAxisSpacing للعنصر المفتوح. |
-| 197 | <code>crossAxisSpacing: 12,</code> | بيحدد قيمة الوسيط المسمّى crossAxisSpacing للعنصر المفتوح. |
-| 198 | <code>mainAxisExtent: 236 + (textScale - 1).clamp(0.0, 3.0) * 160,</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
-| 199 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 200 | <code>itemBuilder: (context, index) =&gt; GameCard(game: games[index]),</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
-| 201 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 202 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 203 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 204 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 205 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 206 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 207 | <code>class _DealsBanner extends StatelessWidget {</code> | بداية تعريف _DealsBanner، Widget بتترسم حسب المدخلات والحالة اللي بتقراها. |
-| 208 | <code>const _DealsBanner();</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 209 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 210 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 211 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 212 | <code>return Container(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 213 | <code>padding: const EdgeInsets.all(16),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 214 | <code>decoration: BoxDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
-| 215 | <code>borderRadius: BorderRadius.circular(18),</code> | بيحدد قيمة الوسيط المسمّى borderRadius للعنصر المفتوح. |
-| 216 | <code>gradient: const LinearGradient(colors: AppTheme.bannerColors),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 217 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 218 | <code>child: Row(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 219 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 220 | <code>Expanded(</code> | بيستدعي Expanded بالوسائط اللي بعده. |
-| 221 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 222 | <code>crossAxisAlignment: CrossAxisAlignment.start,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
-| 223 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 224 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 225 | <code>'Steam deals',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 226 | <code>style: Theme.of(context).textTheme.headlineSmall?.copyWith(</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 227 | <code>color: AppTheme.bannerForeground,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 228 | <code>fontWeight: FontWeight.w800,</code> | بيحدد قيمة الوسيط المسمّى fontWeight للعنصر المفتوح. |
+| 146 | <code>if (games.isNotEmpty)</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 147 | <code>SliverToBoxAdapter(</code> | بيستدعي SliverToBoxAdapter بالوسائط اللي بعده. |
+| 148 | <code>child: _CatalogGrid(games: games, textScale: textScale),</code> | بيضبط خاصية child للعنصر الحالي. |
+| 149 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 150 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 151 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 152 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 153 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 154 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 155 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 156 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 157 | <code>class _CatalogGrid extends StatelessWidget {</code> | بداية تعريف _CatalogGrid، Widget بتترسم حسب المدخلات والحالة اللي بتقراها. |
+| 158 | <code>const _CatalogGrid({required this.games, required this.textScale});</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 159 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 160 | <code>final List&lt;Game&gt; games;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 161 | <code>final double textScale;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
+| 162 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 163 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 164 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 165 | <code>final width = MediaQuery.sizeOf(context).width;</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
+| 166 | <code>final twoColumnMinimum = textScale &gt;= 1.55 ? 440 : 350;</code> | بيحتاج عرض أكبر لعمودين لما حجم النص يكون كبير. |
+| 167 | <code>final int columns;</code> | عدد الأعمدة بيتحدد مرة حسب عرض الشاشة. |
+| 168 | <code>if (width &lt; twoColumnMinimum) {</code> | بيحتاج عرض أكبر لعمودين لما حجم النص يكون كبير. |
+| 169 | <code>columns = 1;</code> | بيختار عدد الأعمدة المناسب لشرط العرض الحالي. |
+| 170 | <code>} else if (width &lt; 620) {</code> | في المقاس المتوسط بنعرض عمودين. |
+| 171 | <code>columns = 2;</code> | بيختار عدد الأعمدة المناسب لشرط العرض الحالي. |
+| 172 | <code>} else if (width &lt; 880) {</code> | في المقاس الأعرض بنعرض تلات أعمدة. |
+| 173 | <code>columns = 3;</code> | بيختار عدد الأعمدة المناسب لشرط العرض الحالي. |
+| 174 | <code>} else {</code> | بيكمل في الحالة البديلة لو الشرط اللي فوق ما اتحققش. |
+| 175 | <code>columns = 4;</code> | بيختار عدد الأعمدة المناسب لشرط العرض الحالي. |
+| 176 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 177 | <code>return Center(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 178 | <code>child: ConstrainedBox(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 179 | <code>constraints: const BoxConstraints(maxWidth: 1024),</code> | بيحدد قيمة الوسيط المسمّى constraints للعنصر المفتوح. |
+| 180 | <code>child: GridView.builder(</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
+| 181 | <code>primary: false,</code> | بيحدد قيمة الوسيط المسمّى primary للعنصر المفتوح. |
+| 182 | <code>padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 183 | <code>shrinkWrap: true,</code> | بيحدد قيمة الوسيط المسمّى shrinkWrap للعنصر المفتوح. |
+| 184 | <code>physics: const NeverScrollableScrollPhysics(),</code> | بيحدد قيمة الوسيط المسمّى physics للعنصر المفتوح. |
+| 185 | <code>itemCount: games.length,</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
+| 186 | <code>gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(</code> | بيحدد قيمة الوسيط المسمّى gridDelegate للعنصر المفتوح. |
+| 187 | <code>crossAxisCount: columns,</code> | بيكيّف عدد الأعمدة أو مساحة الكروت حسب العرض والارتفاع وحجم النص. |
+| 188 | <code>mainAxisSpacing: 12,</code> | بيحدد قيمة الوسيط المسمّى mainAxisSpacing للعنصر المفتوح. |
+| 189 | <code>crossAxisSpacing: 12,</code> | بيحدد قيمة الوسيط المسمّى crossAxisSpacing للعنصر المفتوح. |
+| 190 | <code>mainAxisExtent: 236 + (textScale - 1).clamp(0.0, 3.0) * 160,</code> | بيتحقق من تحويل أرقام العرض أو النطاق المطلوب من غير انهيار. |
+| 191 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 192 | <code>itemBuilder: (context, index) =&gt; GameCard(game: games[index]),</code> | بيحدد بناء عناصر الشبكة أو القائمة بالفهرس وقت الحاجة. |
+| 193 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 194 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 195 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 196 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 197 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 198 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 199 | <code>class _DealsBanner extends StatelessWidget {</code> | بداية تعريف _DealsBanner، Widget بتترسم حسب المدخلات والحالة اللي بتقراها. |
+| 200 | <code>const _DealsBanner();</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 201 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 202 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 203 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 204 | <code>return Container(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 205 | <code>padding: const EdgeInsets.all(16),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 206 | <code>decoration: BoxDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
+| 207 | <code>borderRadius: BorderRadius.circular(18),</code> | بيحدد قيمة الوسيط المسمّى borderRadius للعنصر المفتوح. |
+| 208 | <code>gradient: const LinearGradient(colors: AppTheme.bannerColors),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 209 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 210 | <code>child: Row(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 211 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 212 | <code>Expanded(</code> | بيستدعي Expanded بالوسائط اللي بعده. |
+| 213 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 214 | <code>crossAxisAlignment: CrossAxisAlignment.start,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
+| 215 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 216 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 217 | <code>'Steam deals',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 218 | <code>style: Theme.of(context).textTheme.headlineSmall?.copyWith(</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 219 | <code>color: AppTheme.bannerForeground,</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 220 | <code>fontWeight: FontWeight.w800,</code> | بيحدد قيمة الوسيط المسمّى fontWeight للعنصر المفتوح. |
+| 221 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 222 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 223 | <code>const SizedBox(height: 5),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 224 | <code>const Text(</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 225 | <code>'Live discounts from CheapShark',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 226 | <code>style: TextStyle(color: AppTheme.bannerForeground),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 227 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 228 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 229 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 230 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 231 | <code>const SizedBox(height: 5),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 232 | <code>const Text(</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 233 | <code>'Live discounts from CheapShark',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 234 | <code>style: TextStyle(color: AppTheme.bannerForeground),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 235 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 236 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 231 | <code>const SizedBox(width: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 232 | <code>Image.asset(</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
+| 233 | <code>AppTheme.logoAsset,</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
+| 234 | <code>width: 58,</code> | بيضبط خاصية width للعنصر الحالي. |
+| 235 | <code>height: 58,</code> | بيضبط خاصية height للعنصر الحالي. |
+| 236 | <code>excludeFromSemantics: true,</code> | بيحدد قيمة الوسيط المسمّى excludeFromSemantics للعنصر المفتوح. |
 | 237 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 238 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 239 | <code>const SizedBox(width: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 240 | <code>Image.asset(</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
-| 241 | <code>AppTheme.logoAsset,</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
-| 242 | <code>width: 58,</code> | بيضبط خاصية width للعنصر الحالي. |
-| 243 | <code>height: 58,</code> | بيضبط خاصية height للعنصر الحالي. |
-| 244 | <code>excludeFromSemantics: true,</code> | بيحدد قيمة الوسيط المسمّى excludeFromSemantics للعنصر المفتوح. |
-| 245 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 246 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 247 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 248 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 249 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 250 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 238 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 239 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 240 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 241 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 242 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -1406,7 +1461,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/screens/login_screen.dart`
 
 <details>
-<summary>افتح شرح 156 سطر</summary>
+<summary>افتح شرح 161 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -1437,135 +1492,140 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 25 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 26 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
 | 27 | <code>Future&lt;void&gt; _signIn({required bool guest}) async {</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 28 | <code>if (_busy &#124;&#124; (!guest &amp;&amp; !_formKey.currentState!.validate())) return;</code> | بيوصل الحقول بحالة الفورم عشان يتم التحقق قبل Sign in. |
-| 29 | <code>FocusScope.of(context).unfocus();</code> | بيستدعي FocusScope.of بالوسائط اللي بعده. |
-| 30 | <code>setState(() =&gt; _busy = true);</code> | بيحدّث حالة محلية ويطلب من Flutter يرسم الجزء ده تاني. |
-| 31 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 32 | <code>final session = context.read&lt;SessionProvider&gt;();</code> | بيقرأ الـ Provider من غير اشتراك، عشان ينفّذ عملية أو يهيّأ قيمة. |
-| 33 | <code>if (guest) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 34 | <code>await session.continueAsGuest();</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 35 | <code>} else {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 36 | <code>await session.signIn(_email.text);</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 37 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 38 | <code>} catch (_) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 39 | <code>if (mounted) {</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
-| 40 | <code>ScaffoldMessenger.of(context).showSnackBar(</code> | بيستدعي ScaffoldMessenger.of بالوسائط اللي بعده. |
-| 41 | <code>const SnackBar(content: Text('Could not sign in. Try again.')),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 42 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 43 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 44 | <code>} finally {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 45 | <code>if (mounted) setState(() =&gt; _busy = false);</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
-| 46 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 47 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 48 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 49 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 50 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 51 | <code>final theme = Theme.of(context);</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 52 | <code>return Scaffold(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 53 | <code>body: SafeArea(</code> | بيضبط خاصية body للعنصر الحالي. |
-| 54 | <code>child: Center(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 55 | <code>child: SingleChildScrollView(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 56 | <code>padding: const EdgeInsets.all(24),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 57 | <code>child: ConstrainedBox(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 58 | <code>constraints: const BoxConstraints(maxWidth: 440),</code> | بيحدد قيمة الوسيط المسمّى constraints للعنصر المفتوح. |
-| 59 | <code>child: Form(</code> | بيوصل الحقول بحالة الفورم عشان يتم التحقق قبل Sign in. |
-| 60 | <code>key: _formKey,</code> | بيوصل الحقول بحالة الفورم عشان يتم التحقق قبل Sign in. |
-| 61 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 62 | <code>crossAxisAlignment: CrossAxisAlignment.stretch,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
-| 63 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
-| 64 | <code>Align(</code> | بيستدعي Align بالوسائط اللي بعده. |
-| 65 | <code>alignment: Alignment.centerLeft,</code> | بيضبط خاصية alignment للعنصر الحالي. |
-| 66 | <code>child: Container(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 67 | <code>padding: const EdgeInsets.all(14),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 68 | <code>decoration: BoxDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
-| 69 | <code>color: theme.colorScheme.primaryContainer,</code> | بيضبط خاصية color للعنصر الحالي. |
-| 70 | <code>borderRadius: BorderRadius.circular(18),</code> | بيحدد قيمة الوسيط المسمّى borderRadius للعنصر المفتوح. |
-| 71 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 72 | <code>child: Image.asset(</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
-| 73 | <code>AppTheme.logoAsset,</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
-| 74 | <code>width: 46,</code> | بيضبط خاصية width للعنصر الحالي. |
-| 75 | <code>height: 46,</code> | بيضبط خاصية height للعنصر الحالي. |
+| 28 | <code>if (_busy) return;</code> | بيوقف أي محاولة جديدة طول ما تسجيل الدخول الحالي شغال. |
+| 29 | <code>if (!guest) {</code> | إدخال الإيميل وكلمة السر مطلوب بس في Sign in. |
+| 30 | <code>final form = _formKey.currentState;</code> | بيجيب حالة الفورم من المفتاح عشان يشغّل الـ validators. |
+| 31 | <code>if (form == null &#124;&#124; !form.validate()) return;</code> | بيوقف الإرسال لو الفورم مش جاهز أو البيانات مش صالحة. |
+| 32 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 33 |  | سطر فاضي للتنظيم. |
+| 34 | <code>FocusScope.of(context).unfocus();</code> | بيستدعي FocusScope.of بالوسائط اللي بعده. |
+| 35 | <code>setState(() =&gt; _busy = true);</code> | بيحدّث حالة محلية ويطلب من Flutter يرسم الجزء ده تاني. |
+| 36 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 37 | <code>final session = context.read&lt;SessionProvider&gt;();</code> | بيقرأ الـ Provider من غير اشتراك، عشان ينفّذ عملية أو يهيّأ قيمة. |
+| 38 | <code>if (guest) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 39 | <code>await session.continueAsGuest();</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
+| 40 | <code>} else {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 41 | <code>await session.signIn(_email.text);</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
+| 42 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 43 | <code>} catch (_) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 44 | <code>if (mounted) {</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
+| 45 | <code>ScaffoldMessenger.of(context).showSnackBar(</code> | بيستدعي ScaffoldMessenger.of بالوسائط اللي بعده. |
+| 46 | <code>const SnackBar(content: Text('Could not sign in. Try again.')),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 47 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 48 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 49 | <code>} finally {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 50 | <code>if (mounted) setState(() =&gt; _busy = false);</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
+| 51 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 52 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 53 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 54 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 55 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 56 | <code>final theme = Theme.of(context);</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 57 | <code>return Scaffold(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 58 | <code>body: SafeArea(</code> | بيضبط خاصية body للعنصر الحالي. |
+| 59 | <code>child: Center(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 60 | <code>child: SingleChildScrollView(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 61 | <code>padding: const EdgeInsets.all(24),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 62 | <code>child: ConstrainedBox(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 63 | <code>constraints: const BoxConstraints(maxWidth: 440),</code> | بيحدد قيمة الوسيط المسمّى constraints للعنصر المفتوح. |
+| 64 | <code>child: Form(</code> | بيوصل الحقول بحالة الفورم عشان يتم التحقق قبل Sign in. |
+| 65 | <code>key: _formKey,</code> | بيوصل الحقول بحالة الفورم عشان يتم التحقق قبل Sign in. |
+| 66 | <code>child: Column(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 67 | <code>crossAxisAlignment: CrossAxisAlignment.stretch,</code> | بيحدد قيمة الوسيط المسمّى crossAxisAlignment للعنصر المفتوح. |
+| 68 | <code>children: [</code> | بيضبط خاصية children للعنصر الحالي. |
+| 69 | <code>Align(</code> | بيستدعي Align بالوسائط اللي بعده. |
+| 70 | <code>alignment: Alignment.centerLeft,</code> | بيضبط خاصية alignment للعنصر الحالي. |
+| 71 | <code>child: Container(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 72 | <code>padding: const EdgeInsets.all(14),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 73 | <code>decoration: BoxDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
+| 74 | <code>color: theme.colorScheme.primaryContainer,</code> | بيضبط خاصية color للعنصر الحالي. |
+| 75 | <code>borderRadius: BorderRadius.circular(18),</code> | بيحدد قيمة الوسيط المسمّى borderRadius للعنصر المفتوح. |
 | 76 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 77 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 78 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 79 | <code>const SizedBox(height: 22),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 80 | <code>Text('GameZone', style: theme.textTheme.displaySmall),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
-| 81 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 82 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
-| 83 | <code>'Sign in or continue as a guest to browse Steam deals.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 84 | <code>style: TextStyle(</code> | بيضبط خاصية style للعنصر الحالي. |
-| 85 | <code>color: theme.colorScheme.onSurfaceVariant,</code> | بيضبط خاصية color للعنصر الحالي. |
-| 86 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 87 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 88 | <code>const SizedBox(height: 28),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 89 | <code>TextFormField(</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
-| 90 | <code>controller: _email,</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
-| 91 | <code>keyboardType: TextInputType.emailAddress,</code> | بيحدد قيمة الوسيط المسمّى keyboardType للعنصر المفتوح. |
-| 92 | <code>textInputAction: TextInputAction.next,</code> | بيحدد قيمة الوسيط المسمّى textInputAction للعنصر المفتوح. |
-| 93 | <code>autocorrect: false,</code> | بيحدد قيمة الوسيط المسمّى autocorrect للعنصر المفتوح. |
-| 94 | <code>decoration: const InputDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
-| 95 | <code>labelText: 'Email',</code> | بيحدد قيمة الوسيط المسمّى labelText للعنصر المفتوح. |
-| 96 | <code>prefixIcon: Icon(Icons.mail_outline),</code> | بيحدد قيمة الوسيط المسمّى prefixIcon للعنصر المفتوح. |
-| 97 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 98 | <code>validator: (value) {</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
-| 99 | <code>final email = value?.trim() ?? '';</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 100 | <code>if (email.isEmpty) return 'Enter your email address.';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 101 | <code>if (!SessionProvider.isValidEmail(email)) {</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
-| 102 | <code>return 'Enter a valid email address.';</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 103 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 104 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 105 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 106 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 107 | <code>const SizedBox(height: 12),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 108 | <code>TextFormField(</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
-| 109 | <code>obscureText: _hidePassword,</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
-| 110 | <code>enableSuggestions: false,</code> | بيحدد قيمة الوسيط المسمّى enableSuggestions للعنصر المفتوح. |
-| 111 | <code>autocorrect: false,</code> | بيحدد قيمة الوسيط المسمّى autocorrect للعنصر المفتوح. |
-| 112 | <code>onFieldSubmitted: (_) =&gt; _signIn(guest: false),</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 113 | <code>decoration: InputDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
-| 114 | <code>labelText: 'Password',</code> | بيحدد قيمة الوسيط المسمّى labelText للعنصر المفتوح. |
-| 115 | <code>prefixIcon: const Icon(Icons.lock_outline),</code> | بيحدد قيمة الوسيط المسمّى prefixIcon للعنصر المفتوح. |
-| 116 | <code>suffixIcon: IconButton(</code> | بيحدد قيمة الوسيط المسمّى suffixIcon للعنصر المفتوح. |
-| 117 | <code>tooltip: _hidePassword</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
-| 118 | <code>? 'Show password'</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 119 | <code>: 'Hide password',</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 120 | <code>icon: Icon(</code> | بيضبط خاصية icon للعنصر الحالي. |
-| 121 | <code>_hidePassword</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
-| 122 | <code>? Icons.visibility_outlined</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 123 | <code>: Icons.visibility_off_outlined,</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 124 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 125 | <code>onPressed: () =&gt;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 126 | <code>setState(() =&gt; _hidePassword = !_hidePassword),</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
-| 127 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 128 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 129 | <code>validator: (value) {</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
-| 130 | <code>final length = value?.trim().length ?? 0;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 131 | <code>if (length == 0) return 'Enter your password.';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 132 | <code>if (length &lt; 6) return 'Use at least 6 characters.';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 133 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 134 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 135 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 136 | <code>const SizedBox(height: 22),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 137 | <code>CustomButton(</code> | بيستدعي CustomButton بالوسائط اللي بعده. |
-| 138 | <code>label: _busy ? 'Signing in…' : 'Sign in',</code> | بيضبط خاصية label للعنصر الحالي. |
-| 139 | <code>icon: Icons.arrow_forward_rounded,</code> | بيضبط خاصية icon للعنصر الحالي. |
-| 140 | <code>onPressed: _busy ? null : () =&gt; _signIn(guest: false),</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 141 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 142 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 143 | <code>OutlinedButton(</code> | بيستدعي OutlinedButton بالوسائط اللي بعده. |
-| 144 | <code>onPressed: _busy ? null : () =&gt; _signIn(guest: true),</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 145 | <code>child: const Text('Continue as guest'),</code> | بيضبط خاصية child للعنصر الحالي. |
+| 77 | <code>child: Image.asset(</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
+| 78 | <code>AppTheme.logoAsset,</code> | بيحمّل لوجو GameZone المحلي من الـ assets المسجلة في pubspec.yaml. |
+| 79 | <code>width: 46,</code> | بيضبط خاصية width للعنصر الحالي. |
+| 80 | <code>height: 46,</code> | بيضبط خاصية height للعنصر الحالي. |
+| 81 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 82 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 83 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 84 | <code>const SizedBox(height: 22),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 85 | <code>Text('GameZone', style: theme.textTheme.displaySmall),</code> | بياخد لون أو ستايل من الثيم أو يركّب نسخة مناسبة للعنصر. |
+| 86 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 87 | <code>Text(</code> | بيستدعي Text بالوسائط اللي بعده. |
+| 88 | <code>'Sign in or continue as a guest to browse Steam deals.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 89 | <code>style: TextStyle(</code> | بيضبط خاصية style للعنصر الحالي. |
+| 90 | <code>color: theme.colorScheme.onSurfaceVariant,</code> | بيضبط خاصية color للعنصر الحالي. |
+| 91 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 92 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 93 | <code>const SizedBox(height: 28),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 94 | <code>TextFormField(</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
+| 95 | <code>controller: _email,</code> | بيربط نص الحقل بـ Controller أو ينظفه بعد إزالة الشاشة. |
+| 96 | <code>keyboardType: TextInputType.emailAddress,</code> | بيحدد قيمة الوسيط المسمّى keyboardType للعنصر المفتوح. |
+| 97 | <code>textInputAction: TextInputAction.next,</code> | بيحدد قيمة الوسيط المسمّى textInputAction للعنصر المفتوح. |
+| 98 | <code>autocorrect: false,</code> | بيحدد قيمة الوسيط المسمّى autocorrect للعنصر المفتوح. |
+| 99 | <code>decoration: const InputDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
+| 100 | <code>labelText: 'Email',</code> | بيحدد قيمة الوسيط المسمّى labelText للعنصر المفتوح. |
+| 101 | <code>prefixIcon: Icon(Icons.mail_outline),</code> | بيحدد قيمة الوسيط المسمّى prefixIcon للعنصر المفتوح. |
+| 102 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 103 | <code>validator: (value) {</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
+| 104 | <code>final email = value?.trim() ?? '';</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 105 | <code>if (email.isEmpty) return 'Enter your email address.';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 106 | <code>if (!SessionProvider.isValidEmail(email)) {</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
+| 107 | <code>return 'Enter a valid email address.';</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 108 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 109 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 110 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 111 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 112 | <code>const SizedBox(height: 12),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 113 | <code>TextFormField(</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
+| 114 | <code>obscureText: _hidePassword,</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
+| 115 | <code>enableSuggestions: false,</code> | بيحدد قيمة الوسيط المسمّى enableSuggestions للعنصر المفتوح. |
+| 116 | <code>autocorrect: false,</code> | بيحدد قيمة الوسيط المسمّى autocorrect للعنصر المفتوح. |
+| 117 | <code>onFieldSubmitted: (_) =&gt; _signIn(guest: false),</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
+| 118 | <code>decoration: InputDecoration(</code> | بيحدد قيمة الوسيط المسمّى decoration للعنصر المفتوح. |
+| 119 | <code>labelText: 'Password',</code> | بيحدد قيمة الوسيط المسمّى labelText للعنصر المفتوح. |
+| 120 | <code>prefixIcon: const Icon(Icons.lock_outline),</code> | بيحدد قيمة الوسيط المسمّى prefixIcon للعنصر المفتوح. |
+| 121 | <code>suffixIcon: IconButton(</code> | بيحدد قيمة الوسيط المسمّى suffixIcon للعنصر المفتوح. |
+| 122 | <code>tooltip: _hidePassword</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
+| 123 | <code>? 'Show password'</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 124 | <code>: 'Hide password',</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 125 | <code>icon: Icon(</code> | بيضبط خاصية icon للعنصر الحالي. |
+| 126 | <code>_hidePassword</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
+| 127 | <code>? Icons.visibility_outlined</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 128 | <code>: Icons.visibility_off_outlined,</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 129 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 130 | <code>onPressed: () =&gt;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 131 | <code>setState(() =&gt; _hidePassword = !_hidePassword),</code> | بيحدد هل حروف كلمة السر ظاهرة أثناء الإدخال. |
+| 132 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 133 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 134 | <code>validator: (value) {</code> | بيجهز حقل متحقق منه أو يراجع الإيميل قبل إنشاء الجلسة. |
+| 135 | <code>final length = value?.trim().length ?? 0;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 136 | <code>if (length == 0) return 'Enter your password.';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 137 | <code>if (length &lt; 6) return 'Use at least 6 characters.';</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 138 | <code>return null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 139 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 140 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 141 | <code>const SizedBox(height: 22),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 142 | <code>CustomButton(</code> | بيستدعي CustomButton بالوسائط اللي بعده. |
+| 143 | <code>label: _busy ? 'Signing in…' : 'Sign in',</code> | بيضبط خاصية label للعنصر الحالي. |
+| 144 | <code>icon: Icons.arrow_forward_rounded,</code> | بيضبط خاصية icon للعنصر الحالي. |
+| 145 | <code>onPressed: _busy ? null : () =&gt; _signIn(guest: false),</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
 | 146 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 147 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 148 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 149 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 150 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 147 | <code>const SizedBox(height: 8),</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 148 | <code>OutlinedButton(</code> | بيستدعي OutlinedButton بالوسائط اللي بعده. |
+| 149 | <code>onPressed: _busy ? null : () =&gt; _signIn(guest: true),</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
+| 150 | <code>child: const Text('Continue as guest'),</code> | بيضبط خاصية child للعنصر الحالي. |
 | 151 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 152 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 152 | <code>],</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 153 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 154 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 155 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 156 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 154 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 155 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 156 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 157 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 158 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 159 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 160 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 161 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -1855,7 +1915,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/services/api_service.dart`
 
 <details>
-<summary>افتح شرح 80 سطر</summary>
+<summary>افتح شرح 84 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -1888,57 +1948,61 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 27 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 28 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 29 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 30 | <code>final data = response.data;</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 31 | <code>if (data is! List) throw const FormatException('Expected a list');</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 32 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 33 | <code>final games = &lt;String, Game&gt;{};</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 34 | <code>for (final item in data) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 35 | <code>if (item is! Map&lt;String, dynamic&gt;) continue;</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 36 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 37 | <code>final game = Game.fromJson(item);</code> | بيحوّل بين كائن Game وخرائط JSON والنص اللي ينفع يتخزن. |
-| 38 | <code>games.putIfAbsent(game.id, () =&gt; game);</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 39 | <code>} on FormatException {</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 40 | <code>// Keep valid deals if one record is incomplete.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 41 | <code>continue;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 42 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 43 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 44 | <code>if (data.isNotEmpty &amp;&amp; games.isEmpty) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 45 | <code>throw const FormatException('No valid game deals');</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 30 | <code>final records = response.data;</code> | بيقرأ قائمة السجلات من رد Dio. |
+| 31 | <code>if (records is! List) {</code> | إن كان الرد مش قائمة، بنعامله كبيانات غير متوقعة. |
+| 32 | <code>throw const FormatException('Expected a list');</code> | بيبعت خطأ للجزء المسئول عن التعامل مع العملية. |
+| 33 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 34 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 35 | <code>final gamesById = &lt;String, Game&gt;{};</code> | بيجهز Map تحفظ أول لعبة لكل معرف وتحافظ على ترتيب الإدخال. |
+| 36 | <code>for (final record in records) {</code> | بيفحص كل سجل من السيرفر لوحده. |
+| 37 | <code>if (record is! Map&lt;String, dynamic&gt;) continue;</code> | بيتخطى أي سجل مش خريطة بالمفاتيح اللي الموديل مستنيها. |
+| 38 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 39 | <code>final game = Game.fromJson(record);</code> | بيحوّل السجل الصالح لـ Game. |
+| 40 | <code>if (!gamesById.containsKey(game.id)) {</code> | لو اللعبة موجودة بنفس الـ ID، بيسيب أول عرض وصل. |
+| 41 | <code>gamesById[game.id] = game;</code> | بيسجل العرض باستخدام معرف اللعبة كمفتاح. |
+| 42 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 43 | <code>} on FormatException {</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 44 | <code>// Keep valid deals if one record is incomplete.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
+| 45 | <code>continue;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
 | 46 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 47 | <code>return games.values.toList();</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 48 | <code>} on DioException catch (error) {</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 49 | <code>throw ApiException(_messageFor(error));</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 50 | <code>} on FormatException {</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 51 | <code>throw const ApiException(_invalidResponse);</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 52 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 53 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 54 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 55 | <code>static const _invalidResponse =</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 56 | <code>'The store sent an unexpected response. Try again.';</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 57 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 58 | <code>String _messageFor(DioException error) {</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 59 | <code>if (error.error is FormatException) return _invalidResponse;</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 60 | <code>if (error.response?.statusCode == 429) {</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 61 | <code>return 'Too many requests. Wait a moment and try again.';</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 62 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 63 | <code>return switch (error.type) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 64 | <code>DioExceptionType.connectionError =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 65 | <code>'Could not reach the store. Check your internet connection.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 66 | <code>DioExceptionType.connectionTimeout =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 67 | <code>'Connecting to the store took too long. Try again.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 68 | <code>DioExceptionType.receiveTimeout =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 69 | <code>'The store took too long to respond. Try again.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 70 | <code>DioExceptionType.badResponse =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
-| 71 | <code>'The store is temporarily unable to load deals. Try again.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
-| 72 | <code>_ =&gt; 'Could not load deals. Try again.',</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 73 | <code>};</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 74 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 75 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 76 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 77 | <code>class ApiException implements Exception {</code> | بداية تعريف ApiException ومسؤوليته موضحة في خريطة الملفات. |
-| 78 | <code>const ApiException(this.message);</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 79 | <code>final String message;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
-| 80 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 47 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 48 | <code>if (records.isNotEmpty &amp;&amp; gamesById.isEmpty) {</code> | لو السيرفر بعت سجلات وكلها بايظة، بيرجع خطأ بدل ما يعرض قائمة فاضية. |
+| 49 | <code>throw const FormatException('No valid game deals');</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 50 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 51 | <code>return gamesById.values.toList();</code> | بيرجع قائمة العروض من غير تكرار. |
+| 52 | <code>} on DioException catch (error) {</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 53 | <code>throw ApiException(_messageFor(error));</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 54 | <code>} on FormatException {</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 55 | <code>throw const ApiException(_invalidResponse);</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 56 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 57 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 58 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 59 | <code>static const _invalidResponse =</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 60 | <code>'The store sent an unexpected response. Try again.';</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 61 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 62 | <code>String _messageFor(DioException error) {</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 63 | <code>if (error.error is FormatException) return _invalidResponse;</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 64 | <code>if (error.response?.statusCode == 429) {</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 65 | <code>return 'Too many requests. Wait a moment and try again.';</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 66 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 67 | <code>return switch (error.type) {</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 68 | <code>DioExceptionType.connectionError =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 69 | <code>'Could not reach the store. Check your internet connection.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 70 | <code>DioExceptionType.connectionTimeout =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 71 | <code>'Connecting to the store took too long. Try again.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 72 | <code>DioExceptionType.receiveTimeout =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 73 | <code>'The store took too long to respond. Try again.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 74 | <code>DioExceptionType.badResponse =&gt;</code> | بيقرأ نوع مشكلة Dio أو كود HTTP ويختار رسالة للمستخدم. |
+| 75 | <code>'The store is temporarily unable to load deals. Try again.',</code> | ده نص أو قيمة نصية مستخدمة في العنصر أو العملية الحالية. |
+| 76 | <code>_ =&gt; 'Could not load deals. Try again.',</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 77 | <code>};</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 78 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 79 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 80 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 81 | <code>class ApiException implements Exception {</code> | بداية تعريف ApiException ومسؤوليته موضحة في خريطة الملفات. |
+| 82 | <code>const ApiException(this.message);</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
+| 83 | <code>final String message;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
+| 84 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -1946,7 +2010,7 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 ### `lib/services/storage_service.dart`
 
 <details>
-<summary>افتح شرح 67 سطر</summary>
+<summary>افتح شرح 83 سطر</summary>
 
 | سطر | الكود | الشرح |
 | ---: | --- | --- |
@@ -1959,64 +2023,80 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 7 | <code>class StorageService {</code> | بداية تعريف StorageService ومسؤوليته موضحة في خريطة الملفات. |
 | 8 | <code>const StorageService(this._preferences);</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
 | 9 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 10 | <code>final SharedPreferences _preferences;</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 11 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 12 | <code>static Future&lt;StorageService&gt; open() async =&gt;</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 13 | <code>StorageService(await SharedPreferences.getInstance());</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 14 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 15 | <code>// An empty email represents a guest. A missing key represents logout.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 16 | <code>// Keep the original key so installations from the first version can upgrade.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 17 | <code>String? get sessionEmail {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 18 | <code>final value = _preferences.get('demoEmail');</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 19 | <code>return value is String ? value : null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 20 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 21 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 22 | <code>bool? get prefersDark {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 23 | <code>final value = _preferences.get('prefersDark');</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 24 | <code>return value is bool ? value : null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 10 | <code>// Keep the original session key so existing installations can upgrade.</code> | بيوضح سبب الاحتفاظ بمفتاح التخزين القديم. |
+| 11 | <code>static const _sessionKey = 'demoEmail';</code> | ده مفتاح الجلسة القديم. بنستخدمه عشان الجلسات اللي اتحفظت قبل التعديل تفضل شغالة. |
+| 12 | <code>static const _themeKey = 'prefersDark';</code> | ده المفتاح المستخدم في حفظ وضع الألوان. |
+| 13 |  | سطر فاضي للتنظيم. |
+| 14 | <code>final SharedPreferences _preferences;</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
+| 15 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 16 | <code>static Future&lt;StorageService&gt; open() async {</code> | الدالة بتستنى فتح SharedPreferences قبل ما ترجع الخدمة. |
+| 17 | <code>final preferences = await SharedPreferences.getInstance();</code> | بيفتح التخزين المحلي ويستنى لحد ما يبقى جاهز. |
+| 18 | <code>return StorageService(preferences);</code> | بيغلف التخزين في خدمة بتستخدمها الـ Providers. |
+| 19 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 20 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 21 | <code>// An empty email represents a guest. A missing key represents logout.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
+| 22 | <code>String? get sessionEmail {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 23 | <code>final value = _preferences.get(_sessionKey);</code> | بيقرأ علامة الضيف أو الإيميل باستخدام المفتاح الثابت. |
+| 24 | <code>return value is String ? value : null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
 | 25 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 26 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 27 | <code>Future&lt;void&gt; saveTheme(bool isDark) async {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 28 | <code>if (!await _preferences.setBool('prefersDark', isDark)) {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 29 | <code>throw StateError('Could not save the theme');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 27 | <code>bool? get prefersDark {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
+| 28 | <code>final value = _preferences.get(_themeKey);</code> | بيقرأ وضع الألوان من نفس المفتاح اللي اتحفظ تحته. |
+| 29 | <code>return value is bool ? value : null;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
 | 30 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 31 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 32 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 33 | <code>Future&lt;void&gt; signIn(String email) async {</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 34 | <code>if (!await _preferences.setString('demoEmail', email)) {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 35 | <code>throw StateError('Could not save the demo session');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 31 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 32 | <code>Future&lt;void&gt; saveTheme(bool isDark) async {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
+| 33 | <code>final saved = await _preferences.setBool(_themeKey, isDark);</code> | بيستنى نتيجة الحفظ في SharedPreferences. |
+| 34 | <code>if (!saved) {</code> | لو الكتابة فشلت، بيرمي خطأ للدالة اللي طلبت الحفظ. |
+| 35 | <code>throw StateError('Could not save the theme');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
 | 36 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 37 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 | 38 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 39 | <code>Future&lt;void&gt; signOut() async {</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
-| 40 | <code>if (!await _preferences.remove('demoEmail')) {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 41 | <code>throw StateError('Could not remove the demo session');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 42 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 39 | <code>Future&lt;void&gt; signIn(String email) async {</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
+| 40 | <code>final saved = await _preferences.setString(_sessionKey, email);</code> | بيستنى نتيجة الحفظ في SharedPreferences. |
+| 41 | <code>if (!saved) {</code> | لو الكتابة فشلت، بيرمي خطأ للدالة اللي طلبت الحفظ. |
+| 42 | <code>throw StateError('Could not save the demo session');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
 | 43 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 44 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 45 | <code>List&lt;Game&gt; readGames(String key) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 46 | <code>final value = _preferences.get(key);</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 47 | <code>final saved = value is List ? value.whereType&lt;String&gt;() : const &lt;String&gt;[];</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 48 | <code>final games = &lt;Game&gt;[];</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 49 | <code>for (final entry in saved) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 50 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 51 | <code>final data = jsonDecode(entry);</code> | بيحوّل بين كائن Game وخرائط JSON والنص اللي ينفع يتخزن. |
-| 52 | <code>if (data is Map&lt;String, dynamic&gt;) games.add(Game.fromJson(data));</code> | بيحوّل بين كائن Game وخرائط JSON والنص اللي ينفع يتخزن. |
-| 53 | <code>} on FormatException {</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
-| 54 | <code>// Skip a damaged record and restore the rest.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
-| 55 | <code>continue;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 56 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 57 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 58 | <code>return games;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 59 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 60 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 61 | <code>Future&lt;void&gt; saveGames(String key, List&lt;Game&gt; games) async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 62 | <code>final records = games.map((game) =&gt; jsonEncode(game.toJson())).toList();</code> | بيحوّل بين كائن Game وخرائط JSON والنص اللي ينفع يتخزن. |
-| 63 | <code>if (!await _preferences.setStringList(key, records)) {</code> | بيتواصل مع التخزين المحلي ويقرأ أو يكتب القيمة المطلوبة. |
-| 64 | <code>throw StateError('Could not save $key');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 65 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 66 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 67 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 44 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 45 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 46 | <code>Future&lt;void&gt; signOut() async {</code> | بيستعيد أو يغير حالة الجلسة المحلية حسب الدخول أو الخروج. |
+| 47 | <code>final removed = await _preferences.remove(_sessionKey);</code> | بيمسح مفتاح الجلسة لوحده ويستنى نتيجة المسح. |
+| 48 | <code>if (!removed) {</code> | لو مسح مفتاح الجلسة فشل، بيرمي خطأ عشان الواجهة تعرض المشكلة. |
+| 49 | <code>throw StateError('Could not remove the demo session');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 50 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 51 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 52 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 53 | <code>List&lt;Game&gt; readGames(String key) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 54 | <code>final records = _preferences.get(key);</code> | بيقرأ سجلات السلة أو المفضلة من المفتاح المطلوب. |
+| 55 | <code>final games = &lt;Game&gt;[];</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 56 | <code>if (records is! List) return games;</code> | لو المفتاح ناقص أو نوعه غلط، بيرجع قائمة ألعاب فاضية. |
+| 57 |  | سطر فاضي للتنظيم. |
+| 58 | <code>for (final entry in records) {</code> | بيعدي على السجلات المحفوظة واحد واحد. |
+| 59 | <code>if (entry is! String) continue;</code> | بيتخطى القيم اللي مش نصوص JSON. |
+| 60 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 61 | <code>final data = jsonDecode(entry);</code> | بيحوّل بين كائن Game وخرائط JSON والنص اللي ينفع يتخزن. |
+| 62 | <code>if (data is Map&lt;String, dynamic&gt;) {</code> | لو فك JSON رجّع خريطة، بنبني منها Game. |
+| 63 | <code>games.add(Game.fromJson(data));</code> | بيضّيف اللعبة المسترجعة للقائمة. |
+| 64 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 65 | <code>} on FormatException {</code> | بيفصل البيانات غير المتوقعة عن نجاح الطلب أو نقص سجل واحد. |
+| 66 | <code>// Skip a damaged record and restore the rest.</code> | تعليق بيوضح سبب اختيار التنفيذ من غير ما يتنفذ. |
+| 67 | <code>continue;</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 68 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 69 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 70 | <code>return games;</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 71 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 72 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
+| 73 | <code>Future&lt;void&gt; saveGames(String key, List&lt;Game&gt; games) async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
+| 74 | <code>final records = &lt;String&gt;[];</code> | بيجهز قائمة نصوص لحفظ الألعاب. |
+| 75 | <code>for (final game in games) {</code> | بيعدي على كل لعبة مطلوب حفظها. |
+| 76 | <code>records.add(jsonEncode(game.toJson()));</code> | بيحوّل بيانات اللعبة لنص JSON ويضيفه لقائمة الحفظ. |
+| 77 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 78 | <code>final saved = await _preferences.setStringList(key, records);</code> | بيستنى نتيجة الحفظ في SharedPreferences. |
+| 79 | <code>if (!saved) {</code> | لو الكتابة فشلت، بيرمي خطأ للدالة اللي طلبت الحفظ. |
+| 80 | <code>throw StateError('Could not save $key');</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
+| 81 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 82 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 83 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
 
 </details>
 
@@ -2397,36 +2477,36 @@ GameZone متجر تعليمي لعرض عروض Steam الحقيقية من Che
 | 204 | <code>final Game game;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
 | 205 | <code>final bool compact;</code> | بيعرف قيمة محددة النوع بتتعيّن مرة واحدة. |
 | 206 |  | مسافة بتنظم الكود وبتفصل الأجزاء. |
-| 207 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
-| 208 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
-| 209 | <code>final inCart = context.watch&lt;CartProvider&gt;().contains(game.id);</code> | بيقرأ الحالة ويعمل اشتراك للتغييرات عشان الواجهة تتحدّث. |
-| 210 | <code>return SizedBox(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
-| 211 | <code>width: double.infinity,</code> | بيضبط خاصية width للعنصر الحالي. |
-| 212 | <code>child: ElevatedButton(</code> | بيضبط خاصية child للعنصر الحالي. |
-| 213 | <code>style: compact</code> | بيضبط خاصية style للعنصر الحالي. |
-| 214 | <code>? ElevatedButton.styleFrom(</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 215 | <code>minimumSize: const Size(0, 36),</code> | بيحدد قيمة الوسيط المسمّى minimumSize للعنصر المفتوح. |
-| 216 | <code>padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),</code> | بيضبط خاصية padding للعنصر الحالي. |
-| 217 | <code>textStyle: const TextStyle(</code> | بيحدد قيمة الوسيط المسمّى textStyle للعنصر المفتوح. |
-| 218 | <code>fontSize: 12,</code> | بيحدد قيمة الوسيط المسمّى fontSize للعنصر المفتوح. |
-| 219 | <code>fontWeight: FontWeight.w700,</code> | بيحدد قيمة الوسيط المسمّى fontWeight للعنصر المفتوح. |
-| 220 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 221 | <code>)</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 222 | <code>: null,</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 223 | <code>onPressed: inCart</code> | بيضبط خاصية onPressed للعنصر الحالي. |
-| 224 | <code>? null</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
-| 225 | <code>: () async {</code> | بيعرف أو يستنى عملية غير متزامنة من غير ما يوقف رسم الواجهة. |
-| 226 | <code>try {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 227 | <code>await context.read&lt;CartProvider&gt;().add(game);</code> | بيقرأ الـ Provider من غير اشتراك، عشان ينفّذ عملية أو يهيّأ قيمة. |
-| 228 | <code>} catch (_) {</code> | ده جزء من معالجة الاستثناءات، أو إرسال الخطأ، أو إنهاء حالة الانتظار. |
-| 229 | <code>if (!context.mounted) return;</code> | يتأكد إن الواجهة لسه مركبة قبل لمس سياقها أو حالتها. |
-| 230 | <code>ScaffoldMessenger.of(context).showSnackBar(</code> | بيستدعي ScaffoldMessenger.of بالوسائط اللي بعده. |
-| 231 | <code>const SnackBar(</code> | ده constructor بقيم ممكن تبقى ثابتة، وبيمرر key لأب الـ widget لو موجود. |
-| 232 | <code>content: Text('Could not save the cart to this device.'),</code> | بيحدد قيمة الوسيط المسمّى content للعنصر المفتوح. |
+| 207 | <code>Future&lt;void&gt; _addToCart(BuildContext context) async {</code> | دالة الزر اللي بتضيف اللعبة للسلة وتتعامل مع فشل الحفظ. |
+| 208 | <code>try {</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 209 | <code>await context.read&lt;CartProvider&gt;().add(game);</code> | بتطلب الإضافة من CartProvider وتستنى حفظها. |
+| 210 | <code>} catch (_) {</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 211 | <code>if (!context.mounted) return;</code> | بيتأكد إن الزر لسه على الشاشة قبل عرض رسالة الخطأ. |
+| 212 | <code>ScaffoldMessenger.of(context).showSnackBar(</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 213 | <code>const SnackBar(</code> | بيكمل الشرط أو قيمة العنصر اللي اتحدد في السطور اللي فوق. |
+| 214 | <code>content: Text('Could not save the cart to this device.'),</code> | بيعرض رسالة للمستخدم لو حفظ السلة ماكملش. |
+| 215 | <code>),</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 216 | <code>);</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 217 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 218 | <code>}</code> | بيقفل الجزء اللي بدأ في السطور اللي فوق. |
+| 219 |  | سطر فاضي للتنظيم. |
+| 220 | <code>@override</code> | الدالة اللي تحت بتنفّذ أو بتستبدل تعريف موروث. |
+| 221 | <code>Widget build(BuildContext context) {</code> | جزء مكمل من التعبير أو تعريف العنصر اللي بدأ في السطر اللي فوق. |
+| 222 | <code>final inCart = context.watch&lt;CartProvider&gt;().contains(game.id);</code> | بيقرأ الحالة ويعمل اشتراك للتغييرات عشان الواجهة تتحدّث. |
+| 223 | <code>return SizedBox(</code> | بيرجع القيمة أو الـ widget الناتجة من التعبير الحالي. |
+| 224 | <code>width: double.infinity,</code> | بيضبط خاصية width للعنصر الحالي. |
+| 225 | <code>child: ElevatedButton(</code> | بيضبط خاصية child للعنصر الحالي. |
+| 226 | <code>style: compact</code> | بيضبط خاصية style للعنصر الحالي. |
+| 227 | <code>? ElevatedButton.styleFrom(</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 228 | <code>minimumSize: const Size(0, 36),</code> | بيحدد قيمة الوسيط المسمّى minimumSize للعنصر المفتوح. |
+| 229 | <code>padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),</code> | بيضبط خاصية padding للعنصر الحالي. |
+| 230 | <code>textStyle: const TextStyle(</code> | بيحدد قيمة الوسيط المسمّى textStyle للعنصر المفتوح. |
+| 231 | <code>fontSize: 12,</code> | بيحدد قيمة الوسيط المسمّى fontSize للعنصر المفتوح. |
+| 232 | <code>fontWeight: FontWeight.w700,</code> | بيحدد قيمة الوسيط المسمّى fontWeight للعنصر المفتوح. |
 | 233 | <code>),</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 234 | <code>);</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 235 | <code>}</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
-| 236 | <code>},</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 234 | <code>)</code> | بيكمل أو يقفل البلوك أو الوسائط أو القائمة المفتوحة فوق. |
+| 235 | <code>: null,</code> | بيختار الفرع اللي يتنفذ حسب الشرط أو القيمة. |
+| 236 | <code>onPressed: inCart ? null : () =&gt; _addToCart(context),</code> | بيقفل الزر لو اللعبة موجودة بالفعل، ويشغّل الإضافة لو مش موجودة. |
 | 237 | <code>child: Text(</code> | بيضبط خاصية child للعنصر الحالي. |
 | 238 | <code>inCart ? 'In cart' : 'Add to cart',</code> | بيمرر القيمة دي ضمن الوسائط أو القائمة الحالية. |
 | 239 | <code>textAlign: TextAlign.center,</code> | بيحدد قيمة الوسيط المسمّى textAlign للعنصر المفتوح. |

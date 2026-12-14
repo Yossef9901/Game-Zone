@@ -3,7 +3,15 @@ import 'package:flutter/foundation.dart';
 import '../models/game_model.dart';
 import '../services/api_service.dart';
 
-enum GameSort { featured, lowestPrice, biggestDiscount }
+enum GameSort {
+  featured('Featured'),
+  lowestPrice('Lowest price'),
+  biggestDiscount('Biggest discount');
+
+  const GameSort(this.label);
+
+  final String label;
+}
 
 class GamesProvider extends ChangeNotifier {
   GamesProvider(this._api);
@@ -20,18 +28,23 @@ class GamesProvider extends ChangeNotifier {
   bool get hasStarted => _started;
 
   List<Game> get visibleGames {
-    final games = _games
-        .where((game) => game.title.toLowerCase().contains(_query))
-        .toList();
+    final matches = <Game>[];
+    for (final game in _games) {
+      if (game.title.toLowerCase().contains(_query)) {
+        matches.add(game);
+      }
+    }
+
+    // Sort the matches so switching back to Featured restores the API order.
     switch (sort) {
       case GameSort.featured:
         break;
       case GameSort.lowestPrice:
-        games.sort((a, b) => a.salePrice.compareTo(b.salePrice));
+        matches.sort((a, b) => a.salePrice.compareTo(b.salePrice));
       case GameSort.biggestDiscount:
-        games.sort((a, b) => b.discount.compareTo(a.discount));
+        matches.sort((a, b) => b.discount.compareTo(a.discount));
     }
-    return games;
+    return matches;
   }
 
   bool get hasGames => _games.isNotEmpty;
@@ -46,11 +59,22 @@ class GamesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadOnce() => _started ? Future<void>.value() : refresh();
+  Future<void> loadOnce() {
+    if (_started) return Future<void>.value();
+    return refresh();
+  }
 
-  Future<void> refresh() =>
-      _request ??= Future<void>.microtask(_load)
-          .whenComplete(() => _request = null);
+  Future<void> refresh() {
+    final currentRequest = _request;
+    if (currentRequest != null) return currentRequest;
+
+    // Save the Future before _load can notify listeners and trigger another refresh.
+    final newRequest = Future<void>.microtask(_load).whenComplete(() {
+      _request = null;
+    });
+    _request = newRequest;
+    return newRequest;
+  }
 
   Future<void> _load() async {
     _started = true;

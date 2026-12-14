@@ -7,49 +7,61 @@ import '../models/game_model.dart';
 class StorageService {
   const StorageService(this._preferences);
 
+  // Keep the original session key so existing installations can upgrade.
+  static const _sessionKey = 'demoEmail';
+  static const _themeKey = 'prefersDark';
+
   final SharedPreferences _preferences;
 
-  static Future<StorageService> open() async =>
-      StorageService(await SharedPreferences.getInstance());
+  static Future<StorageService> open() async {
+    final preferences = await SharedPreferences.getInstance();
+    return StorageService(preferences);
+  }
 
   // An empty email represents a guest. A missing key represents logout.
-  // Keep the original key so installations from the first version can upgrade.
   String? get sessionEmail {
-    final value = _preferences.get('demoEmail');
+    final value = _preferences.get(_sessionKey);
     return value is String ? value : null;
   }
 
   bool? get prefersDark {
-    final value = _preferences.get('prefersDark');
+    final value = _preferences.get(_themeKey);
     return value is bool ? value : null;
   }
 
   Future<void> saveTheme(bool isDark) async {
-    if (!await _preferences.setBool('prefersDark', isDark)) {
+    final saved = await _preferences.setBool(_themeKey, isDark);
+    if (!saved) {
       throw StateError('Could not save the theme');
     }
   }
 
   Future<void> signIn(String email) async {
-    if (!await _preferences.setString('demoEmail', email)) {
+    final saved = await _preferences.setString(_sessionKey, email);
+    if (!saved) {
       throw StateError('Could not save the demo session');
     }
   }
 
   Future<void> signOut() async {
-    if (!await _preferences.remove('demoEmail')) {
+    final removed = await _preferences.remove(_sessionKey);
+    if (!removed) {
       throw StateError('Could not remove the demo session');
     }
   }
 
   List<Game> readGames(String key) {
-    final value = _preferences.get(key);
-    final saved = value is List ? value.whereType<String>() : const <String>[];
+    final records = _preferences.get(key);
     final games = <Game>[];
-    for (final entry in saved) {
+    if (records is! List) return games;
+
+    for (final entry in records) {
+      if (entry is! String) continue;
       try {
         final data = jsonDecode(entry);
-        if (data is Map<String, dynamic>) games.add(Game.fromJson(data));
+        if (data is Map<String, dynamic>) {
+          games.add(Game.fromJson(data));
+        }
       } on FormatException {
         // Skip a damaged record and restore the rest.
         continue;
@@ -59,8 +71,12 @@ class StorageService {
   }
 
   Future<void> saveGames(String key, List<Game> games) async {
-    final records = games.map((game) => jsonEncode(game.toJson())).toList();
-    if (!await _preferences.setStringList(key, records)) {
+    final records = <String>[];
+    for (final game in games) {
+      records.add(jsonEncode(game.toJson()));
+    }
+    final saved = await _preferences.setStringList(key, records);
+    if (!saved) {
       throw StateError('Could not save $key');
     }
   }

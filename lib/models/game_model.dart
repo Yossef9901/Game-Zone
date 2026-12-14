@@ -27,22 +27,23 @@ class Game {
     final id = _text(json['gameID']);
     final dealId = _text(json['dealID']);
     final title = _text(json['title']);
-    final sale = double.tryParse('${json['salePrice']}');
-    final normal = double.tryParse('${json['normalPrice']}');
-    if (id == null ||
-        dealId == null ||
-        title == null ||
-        sale == null ||
-        normal == null ||
-        !sale.isFinite ||
-        !normal.isFinite ||
-        sale < 0 ||
-        normal < 0) {
+    if (id == null || dealId == null || title == null) {
       throw const FormatException('Missing or invalid game deal fields');
     }
 
+    final sale = _parsePrice(json['salePrice']);
+    final normal = _parsePrice(json['normalPrice']);
+
     final savings = double.tryParse('${json['savings']}');
-    final steamReviews = _score(json['steamRatingCount']);
+    double discount = 0;
+    if (savings != null && savings.isFinite) {
+      discount = savings.clamp(0, 100).toDouble();
+    } else if (normal > sale) {
+      discount = (normal - sale) / normal * 100;
+    }
+
+    // Saved deals omit the count. Hide the rating only when the count is zero.
+    final hasNoSteamReviews = _score(json['steamRatingCount']) == 0;
     return Game(
       id: id,
       dealId: dealId,
@@ -50,19 +51,23 @@ class Game {
       thumbnail: _text(json['thumb']),
       salePrice: sale,
       normalPrice: normal,
-      discount: savings != null && savings.isFinite
-          ? savings.clamp(0, 100).toDouble()
-          : normal > sale
-          ? (normal - sale) / normal * 100
-          : 0,
-      steamRating: steamReviews == 0
+      discount: discount,
+      steamRating: hasNoSteamReviews
           ? null
           : _rating(json['steamRatingPercent']),
-      steamRatingText: steamReviews == 0
+      steamRatingText: hasNoSteamReviews
           ? null
           : _text(json['steamRatingText']),
       metacriticScore: _rating(json['metacriticScore'], zeroIsMissing: true),
     );
+  }
+
+  static double _parsePrice(Object? value) {
+    final price = double.tryParse('$value');
+    if (price == null || !price.isFinite || price < 0) {
+      throw const FormatException('Missing or invalid game deal fields');
+    }
+    return price;
   }
 
   static String? _text(Object? value) {
@@ -74,9 +79,10 @@ class Game {
 
   static int? _rating(Object? value, {bool zeroIsMissing = false}) {
     final score = _score(value);
-    if (score == null || score < (zeroIsMissing ? 1 : 0) || score > 100) {
+    if (score == null || score < 0 || score > 100) {
       return null;
     }
+    if (zeroIsMissing && score == 0) return null;
     return score;
   }
 

@@ -15,30 +15,34 @@ class CartProvider extends ChangeNotifier {
   bool contains(String gameId) => _games.containsKey(gameId);
 
   // Add prices in cents to avoid rounding each step of a dollar total.
-  double get total =>
-      _games.values.fold<int>(
-        0,
-        (cents, game) => cents + (game.salePrice * 100).round(),
-      ) /
-      100;
+  double get total {
+    var totalCents = 0;
+    for (final game in _games.values) {
+      totalCents += (game.salePrice * 100).round();
+    }
+    return totalCents / 100;
+  }
 
   Future<void> add(Game game) async {
     if (contains(game.id)) return;
     _games[game.id] = game;
-    await _save();
+    await _notifyAndSave();
   }
 
   Future<void> remove(String gameId) async {
-    if (_games.remove(gameId) != null) await _save();
+    if (_games.remove(gameId) != null) {
+      await _notifyAndSave();
+    }
   }
 
   Future<void> clear() async {
+    // Keep the cart visible if saving the completed checkout fails.
     await _storage.saveGames('cart', []);
     _games.clear();
     notifyListeners();
   }
 
-  Future<void> _save() async {
+  Future<void> _notifyAndSave() async {
     notifyListeners();
     await _storage.saveGames('cart', games);
   }

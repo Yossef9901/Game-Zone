@@ -204,6 +204,19 @@ class AddToCartButton extends StatelessWidget {
   final Game game;
   final bool compact;
 
+  Future<void> _addToCart(BuildContext context) async {
+    try {
+      await context.read<CartProvider>().add(game);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save the cart to this device.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final inCart = context.watch<CartProvider>().contains(game.id);
@@ -220,20 +233,7 @@ class AddToCartButton extends StatelessWidget {
                 ),
               )
             : null,
-        onPressed: inCart
-            ? null
-            : () async {
-                try {
-                  await context.read<CartProvider>().add(game);
-                } catch (_) {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Could not save the cart to this device.'),
-                    ),
-                  );
-                }
-              },
+        onPressed: inCart ? null : () => _addToCart(context),
         child: Text(
           inCart ? 'In cart' : 'Add to cart',
           textAlign: TextAlign.center,

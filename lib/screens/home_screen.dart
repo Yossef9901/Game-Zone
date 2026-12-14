@@ -19,10 +19,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    final games = context.read<GamesProvider>();
-    _search = TextEditingController(text: games.query);
+    final provider = context.read<GamesProvider>();
+    _search = TextEditingController(text: provider.query);
+    // Updating a provider can rebuild the screen, so wait until its first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) games.loadOnce();
+      if (mounted) provider.loadOnce();
     });
   }
 
@@ -37,6 +38,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final provider = context.watch<GamesProvider>();
     final games = provider.visibleGames;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final errorMessage = provider.error;
+    final showInitialLoading =
+        !provider.hasGames && (!provider.hasStarted || provider.isLoading);
 
     return RefreshIndicator(
       onRefresh: provider.refresh,
@@ -52,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   TextField(
                     controller: _search,
-                    onChanged: context.read<GamesProvider>().search,
+                    onChanged: provider.search,
                     decoration: const InputDecoration(
                       hintText: 'Search games',
                       prefixIcon: Icon(Icons.search),
@@ -73,20 +77,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       PopupMenuButton<GameSort>(
                         tooltip: 'Sort deals',
                         initialValue: provider.sort,
-                        onSelected: context.read<GamesProvider>().changeSort,
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: GameSort.featured,
-                            child: Text('Featured'),
-                          ),
-                          PopupMenuItem(
-                            value: GameSort.lowestPrice,
-                            child: Text('Lowest price'),
-                          ),
-                          PopupMenuItem(
-                            value: GameSort.biggestDiscount,
-                            child: Text('Biggest discount'),
-                          ),
+                        onSelected: provider.changeSort,
+                        itemBuilder: (_) => [
+                          for (final sort in GameSort.values)
+                            PopupMenuItem(value: sort, child: Text(sort.label)),
                         ],
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -99,11 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: Theme.of(context).colorScheme.primary,
                               ),
                               const SizedBox(width: 4),
-                              Text(switch (provider.sort) {
-                                GameSort.featured => 'Featured',
-                                GameSort.lowestPrice => 'Lowest price',
-                                GameSort.biggestDiscount => 'Biggest discount',
-                              }),
+                              Text(provider.sort.label),
                             ],
                           ),
                         ),
@@ -114,14 +104,13 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          if ((!provider.hasStarted || provider.isLoading) &&
-              !provider.hasGames)
+          if (showInitialLoading)
             const SliverFillRemaining(
               hasScrollBody: false,
               child: Center(child: CircularProgressIndicator()),
             )
           else ...[
-            if (provider.error case final message?)
+            if (errorMessage != null)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -130,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         children: [
-                          Text(message, textAlign: TextAlign.center),
+                          Text(errorMessage, textAlign: TextAlign.center),
                           if (provider.hasGames)
                             const Text('Showing the last loaded deals.'),
                           TextButton(
@@ -143,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-            if (games.isEmpty && provider.error == null)
+            if (games.isEmpty && errorMessage == null)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
@@ -174,14 +163,17 @@ class _CatalogGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final minimum = textScale >= 1.55 ? 440 : 350;
-    final columns = width < minimum
-        ? 1
-        : width < 620
-        ? 2
-        : width < 880
-        ? 3
-        : 4;
+    final twoColumnMinimum = textScale >= 1.55 ? 440 : 350;
+    final int columns;
+    if (width < twoColumnMinimum) {
+      columns = 1;
+    } else if (width < 620) {
+      columns = 2;
+    } else if (width < 880) {
+      columns = 3;
+    } else {
+      columns = 4;
+    }
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1024),

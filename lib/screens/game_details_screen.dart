@@ -19,15 +19,22 @@ class GameDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final review = game.steamRatingText;
+    final score = game.metacriticScore;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.canPop()
-              ? context.pop()
-              : context.goNamed(AppRoutes.home),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.goNamed(AppRoutes.home);
+            }
+          },
         ),
         title: const Text('Game details'),
         actions: [
@@ -47,11 +54,7 @@ class GameDetailsScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-            Text(
-              game.title,
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
+            Text(game.title, style: theme.textTheme.headlineMedium),
             const SizedBox(height: 14),
             Card(
               child: Padding(
@@ -73,10 +76,9 @@ class GameDetailsScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     if (game.steamRating != null)
                       Text('Steam user reviews: ${game.steamRating}%'),
-                    if (game.steamRatingText case final review?)
+                    if (review != null)
                       Text(review, style: TextStyle(color: muted)),
-                    if (game.metacriticScore case final score?)
-                      Text('Metacritic: $score/100'),
+                    if (score != null) Text('Metacritic: $score/100'),
                     const SizedBox(height: 8),
                     Text(
                       'CheapShark game ID: ${game.id}',

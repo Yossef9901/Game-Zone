@@ -12,7 +12,9 @@ import 'services/api_service.dart';
 import 'services/storage_service.dart';
 import 'utils/app_theme.dart';
 
-void main() => runApp(const GameZoneApp());
+void main() {
+  runApp(const GameZoneApp());
+}
 
 class GameZoneApp extends StatefulWidget {
   const GameZoneApp({super.key, this.api, this.initialLocation});
@@ -27,15 +29,23 @@ class GameZoneApp extends StatefulWidget {
 class _GameZoneAppState extends State<GameZoneApp> {
   final _session = SessionProvider();
   final _theme = ThemeProvider();
-  late final GoRouter _router = createAppRouter(
-    _session,
-    onRestore: _restore,
-    initialLocation: widget.initialLocation ?? '/',
-  );
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _router = createAppRouter(
+      _session,
+      onRestore: _restore,
+      initialLocation: widget.initialLocation ?? '/',
+    );
+  }
 
   Future<void> _restore() async {
     final storage = await StorageService.open();
     if (!mounted) return;
+
+    // Restore the theme before the session sends the router past the splash screen.
     _theme.restore(storage);
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (mounted) _session.restore(storage);
@@ -77,3 +87,8 @@ class _GameZoneAppState extends State<GameZoneApp> {
     );
   }
 }
+
+
+
+
+

@@ -53,7 +53,7 @@ The release build is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
 The service uses Dio to GET `/api/1.0/deals` with `storeID=1`, `pageNumber=0`, and `pageSize=30`. CheapShark requires no API key. Dio decodes JSON responses and applies an 8-second connection timeout and a 12-second receive timeout. `Game.fromJson` converts valid records into typed models, including string prices; malformed individual records are skipped, and a malformed response is shown as an error. [CheapShark API documentation](https://apidocs.cheapshark.com/)
 
-`DioException` carries the failure type and, when available, the HTTP response. `ApiService` turns offline connection errors, the two timeouts, HTTP 429, server errors, and unexpected data into separate user messages. `GamesProvider` owns the in-flight refresh and returns the same Future to simultaneous callers. Loading, error, retry, and empty states are rendered from the provider.
+`DioException` carries the failure type and, when available, the HTTP response. `ApiService` turns offline connection errors, the two timeouts, HTTP 429, server errors, and unexpected data into separate user messages. `GamesProvider.refresh()` saves the request Future before starting the load, so simultaneous callers wait for the same request. Loading, error, retry, and empty states are rendered from the provider.
 
 The catalog intentionally displays at most 30 featured Steam deals. CheapShark supports more pages, but this screen is a curated feed and its local search and sort apply to that feed. One bounded request keeps the scope clear for users and for the practical assignment.
 

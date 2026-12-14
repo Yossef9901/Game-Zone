@@ -27,24 +27,28 @@ class ApiService {
           },
         ),
       );
-      final data = response.data;
-      if (data is! List) throw const FormatException('Expected a list');
+      final records = response.data;
+      if (records is! List) {
+        throw const FormatException('Expected a list');
+      }
 
-      final games = <String, Game>{};
-      for (final item in data) {
-        if (item is! Map<String, dynamic>) continue;
+      final gamesById = <String, Game>{};
+      for (final record in records) {
+        if (record is! Map<String, dynamic>) continue;
         try {
-          final game = Game.fromJson(item);
-          games.putIfAbsent(game.id, () => game);
+          final game = Game.fromJson(record);
+          if (!gamesById.containsKey(game.id)) {
+            gamesById[game.id] = game;
+          }
         } on FormatException {
           // Keep valid deals if one record is incomplete.
           continue;
         }
       }
-      if (data.isNotEmpty && games.isEmpty) {
+      if (records.isNotEmpty && gamesById.isEmpty) {
         throw const FormatException('No valid game deals');
       }
-      return games.values.toList();
+      return gamesById.values.toList();
     } on DioException catch (error) {
       throw ApiException(_messageFor(error));
     } on FormatException {

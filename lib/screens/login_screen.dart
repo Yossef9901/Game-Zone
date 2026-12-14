@@ -25,7 +25,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _signIn({required bool guest}) async {
-    if (_busy || (!guest && !_formKey.currentState!.validate())) return;
+    if (_busy) return;
+    if (!guest) {
+      final form = _formKey.currentState;
+      if (form == null || !form.validate()) return;
+    }
+
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
